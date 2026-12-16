@@ -1,0 +1,12 @@
+/// Pixel Matrix: a laboratory for image matrices.
+///
+/// The only runtime dependency besides the JDK is JavaFX.
+module name.ulbricht.pixelmatrix {
+    requires javafx.controls;
+
+    // Optional: without this module, only the plain Java engine is available
+    requires static jdk.incubator.vector;
+
+    // Only the JavaFX launcher needs access, to create the application class
+    exports name.ulbricht.pixelmatrix to javafx.graphics;
+}
