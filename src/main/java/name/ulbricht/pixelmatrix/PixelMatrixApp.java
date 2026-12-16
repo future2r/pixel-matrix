@@ -32,6 +32,7 @@ public final class PixelMatrixApp extends Application {
         final var screen = Screen.getPrimary().getVisualBounds();
         primaryStage.setScene(new Scene(MainView.load(new MainViewModel(settings)),
                 Math.min(WINDOW_WIDTH, screen.getWidth() * 0.9), Math.min(WINDOW_HEIGHT, screen.getHeight() * 0.85)));
+        AppIcons.apply(primaryStage);
         primaryStage.setTitle(Messages.format("app.title"));
         primaryStage.setMinWidth(MIN_WINDOW_WIDTH);
         primaryStage.setMinHeight(MIN_WINDOW_HEIGHT);

@@ -376,6 +376,7 @@
             </activation>
             <properties>
                 <javafx.platform>win</javafx.platform>
+                <app.icon.args>--icon "${project.basedir}/src/packaging/windows/pixel-matrix.ico"</app.icon.args>
             </properties>
         </profile>
         <profile>
@@ -389,6 +390,7 @@
             </activation>
             <properties>
                 <javafx.platform>linux</javafx.platform>
+                <app.icon.args>--icon "${project.basedir}/src/packaging/linux/pixel-matrix.png"</app.icon.args>
             </properties>
         </profile>
         <profile>
@@ -402,6 +404,7 @@
             </activation>
             <properties>
                 <javafx.platform>linux-aarch64</javafx.platform>
+                <app.icon.args>--icon "${project.basedir}/src/packaging/linux/pixel-matrix.png"</app.icon.args>
             </properties>
         </profile>
         <profile>
@@ -414,6 +417,7 @@
             </activation>
             <properties>
                 <javafx.platform>mac</javafx.platform>
+                <app.icon.args>--icon "${project.basedir}/src/packaging/macos/pixel-matrix.icns"</app.icon.args>
             </properties>
         </profile>
         <profile>
@@ -426,6 +430,7 @@
             </activation>
             <properties>
                 <javafx.platform>mac-aarch64</javafx.platform>
+                <app.icon.args>--icon "${project.basedir}/src/packaging/macos/pixel-matrix.icns"</app.icon.args>
             </properties>
         </profile>
         <!--

@@ -533,6 +533,45 @@ class MainViewTest {
         });
     }
 
+    /// Writes the picture at the top of `README.md`; see `CLAUDE.md` for the command.
+    @Test
+    @EnabledIfSystemProperty(named = "screenshot", matches = ".+")
+    void writeReadmeScreenshot() throws Exception {
+        final var window = onFxThread(() -> new Window(this.folder));
+        final var stage = onFxThread(() -> {
+            final var shown = new Stage();
+            shown.setScene(window.scene);
+            shown.show();
+            window.viewModel.open(SampleImage.LANDSCAPE);
+            window.viewModel.getLibrary().add(BuiltInPresets.all().stream()
+                    .filter(preset -> preset.name().equals("Comic")).findFirst().orElseThrow());
+            return shown;
+        });
+        // the first calculations are slow, and the status bar shows the time
+        for (var i = 0; i < 20; i++) {
+            onFxThread(() -> {
+                window.viewModel.undo();
+                return null;
+            });
+            Thread.sleep(100);
+            onFxThread(() -> {
+                window.viewModel.redo();
+                return null;
+            });
+            Thread.sleep(100);
+        }
+        window.save(Path.of(System.getProperty("screenshot")), () -> {
+            window.viewModel.getChain().select(0);
+            window.layout();
+            window.mouse(MouseEvent.MOUSE_MOVED, 160, 345);
+            window.image().togglePin();
+        });
+        onFxThread(() -> {
+            stage.close();
+            return null;
+        });
+    }
+
     private static void saveDialog(final Path file, final Runnable show) throws Exception {
         Platform.runLater(show);
         Thread.sleep(300);
