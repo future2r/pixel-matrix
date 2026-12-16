@@ -2,9 +2,14 @@ package name.ulbricht.pixelmatrix;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import java.io.EOFException;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.AccessDeniedException;
+import java.nio.file.FileAlreadyExistsException;
+import java.nio.file.FileSystemException;
+import java.nio.file.NoSuchFileException;
 import java.text.MessageFormat;
 import java.util.Arrays;
 import java.util.Locale;
@@ -36,6 +41,17 @@ class MessagesTest {
         } finally {
             Locale.setDefault(before);
         }
+    }
+
+    @Test
+    void failuresOfTheFileSystemAreDescribedWithoutPath() {
+        assertEquals("no permission", Messages.describe(new AccessDeniedException("x.tmp")));
+        assertEquals("file or folder not found", Messages.describe(new NoSuchFileException("x.tmp")));
+        assertEquals("disk full", Messages.describe(new FileSystemException("x.tmp", null, "disk full")));
+        assertEquals("error of the file system: FileAlreadyExistsException",
+                Messages.describe(new FileAlreadyExistsException("x.tmp")));
+        assertEquals("broken", Messages.describe(new IOException("broken")));
+        assertEquals("EOFException", Messages.describe(new EOFException()));
     }
 
     private static Properties read(final String file) throws IOException {

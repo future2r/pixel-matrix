@@ -1,6 +1,7 @@
 package name.ulbricht.pixelmatrix.view;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -18,6 +19,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import name.ulbricht.pixelmatrix.engine.PixelImage;
 import name.ulbricht.pixelmatrix.image.ImageFiles;
 import name.ulbricht.pixelmatrix.image.ImageFormat;
 import name.ulbricht.pixelmatrix.image.SampleImage;
@@ -54,11 +56,12 @@ class MainViewModelTest {
     @Test
     void imagesAreReadInTheBackground() {
         this.viewModel.open(List.of(this.first, this.second), this.failures::addAll);
-        assertEquals(2, this.viewModel.loadingProperty().get());
+        final var loading = this.viewModel.loadingText();
+        assertEquals("Opening 2 images…", loading.getValue());
         assertEquals(List.of(), this.viewModel.getImages());
 
         runBackground();
-        assertEquals(0, this.viewModel.loadingProperty().get());
+        assertEquals("", loading.getValue());
         assertEquals(List.of("first.png", "second.png"), names());
         assertEquals("second.png", selectedName());
         assertEquals(List.of(), this.failures);
@@ -78,7 +81,7 @@ class MainViewModelTest {
         this.viewModel.open(List.of(this.first), this.failures::addAll);
         runBackground();
         assertEquals(List.of("first.png"), names());
-        assertEquals(0, this.viewModel.loadingProperty().get());
+        assertEquals("", this.viewModel.loadingText().getValue());
     }
 
     @Test
@@ -89,7 +92,7 @@ class MainViewModelTest {
         assertEquals(2, this.failures.size());
         assertInstanceOf(NoSuchFileException.class, this.failures.getFirst().cause());
         assertInstanceOf(UnsupportedImageException.class, this.failures.getLast().cause());
-        assertEquals(0, this.viewModel.loadingProperty().get());
+        assertEquals("", this.viewModel.loadingText().getValue());
     }
 
     @Test
@@ -174,7 +177,6 @@ class MainViewModelTest {
         this.viewModel.zoomOut();
         this.viewModel.fit();
         this.viewModel.showOriginalSize();
-        this.viewModel.closeSelected();
         assertNull(this.viewModel.selectedProperty().get());
     }
 
@@ -209,6 +211,94 @@ class MainViewModelTest {
         assertEquals("result.bmp", title.getValue());
         assertEquals(image.outputProperty().get().argb(3, 2), ImageFiles.read(target.file()).argb(3, 2));
         assertEquals(target.file(), this.viewModel.getRecentFiles().getFirst());
+    }
+
+    @Test
+    void missingMemoryKeepsTheLastResult() {
+        final var model = TestModels.create(this.folder, Runnable::run, this.background::add);
+        model.open(List.of(this.first), this.failures::addAll);
+        runBackground();
+        final var image = model.selectedProperty().get();
+        model.getChain().add(INVERT);
+        // instead of the calculation
+        this.background.clear();
+        image.show(null);
+        assertEquals("Not enough memory for the calculation", model.timeText().getValue());
+        assertSame(image.getOriginal(), image.outputProperty().get());
+
+        model.getChain().add(INVERT);
+        runBackground();
+        assertEquals(image.getChain().chain(), image.calculationProperty().get().chain());
+        assertTrue(model.timeText().getValue().endsWith(" ms"), model.timeText().getValue());
+    }
+
+    @Test
+    void savingDoesNotWaitForTheCalculation() throws IOException {
+        final var model = TestModels.create(this.folder, Runnable::run, this.background::add);
+        model.open(List.of(this.first), this.failures::addAll);
+        runBackground();
+        model.getChain().add(INVERT);
+        final var image = model.selectedProperty().get();
+        final var target = new SaveTarget(this.folder.resolve("result.png"), ImageFormat.PNG, 1);
+        model.save(image, target, this.saved::add);
+        assertEquals(List.of(Optional.empty()), this.saved);
+        assertSame(image.getOriginal(), image.outputProperty().get());
+        runBackground();
+        assertEquals(image.outputProperty().get(), ImageFiles.read(target.file()));
+    }
+
+    @Test
+    void theRequestedResultBelongsToTheCurrentChain() {
+        final var model = TestModels.create(this.folder, Runnable::run, this.background::add);
+        final var results = new ArrayList<Optional<PixelImage>>();
+        model.requestResult(results::add);
+        assertEquals(List.of(), this.background);
+
+        model.open(List.of(this.first), this.failures::addAll);
+        runBackground();
+        final var image = model.selectedProperty().get();
+        model.getChain().add(INVERT);
+        // the calculation has not finished and the original is shown
+        model.originalVisibleProperty().set(true);
+        model.requestResult(results::add);
+        runBackground();
+        assertEquals(INVERT, image.calculationProperty().get().chain());
+        assertEquals(List.of(Optional.of(image.outputProperty().get())), results);
+        model.requestResult(results::add);
+        runBackground();
+        assertSame(image.outputProperty().get(), results.getLast().orElseThrow());
+    }
+
+    @Test
+    void anImageIsBeingSavedUntilItChanges() {
+        open(this.first);
+        final var chain = this.viewModel.getChain();
+        final var image = this.viewModel.selectedProperty().get();
+        final var closed = new ArrayList<String>();
+        chain.add(INVERT);
+        assertFalse(this.viewModel.isBeingSaved(image));
+        this.viewModel.save(image, new SaveTarget(this.folder.resolve("a.png"), ImageFormat.PNG, 1), this.saved::add);
+        assertTrue(this.viewModel.isBeingSaved(image));
+        assertEquals(List.of(), this.viewModel.getModifiedImages());
+        chain.add(INVERT);
+        assertFalse(this.viewModel.isBeingSaved(image));
+        assertEquals(List.of(image), this.viewModel.getModifiedImages());
+        this.viewModel.undo();
+        this.viewModel.afterSaving(image, () -> closed.add("closed"));
+        assertEquals(List.of(), closed);
+        runBackground();
+        assertEquals(List.of("closed"), closed);
+        assertFalse(this.viewModel.isBeingSaved(image));
+
+        chain.add(INVERT);
+        this.viewModel.save(image,
+                new SaveTarget(this.folder.resolve("missing").resolve("a.png"), ImageFormat.PNG, 1), this.saved::add);
+        this.viewModel.afterSaving(image, () -> closed.add("not after a failure"));
+        runBackground();
+        assertEquals(List.of("closed"), closed);
+        assertEquals(List.of(image), this.viewModel.getModifiedImages());
+        assertTrue(this.saved.getLast().orElseThrow().endsWith("a.png: cannot be written (file or folder not found)"),
+                this.saved.getLast().orElseThrow());
     }
 
     @Test

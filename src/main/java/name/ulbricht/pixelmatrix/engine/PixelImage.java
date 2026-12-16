@@ -17,22 +17,12 @@ public final class PixelImage {
         this.pixels = pixels;
     }
 
-    /// Creates an image from a copy of its pixels.
-    ///
-    /// @param width  the number of columns, at least 1
-    /// @param height the number of rows, at least 1
-    /// @param pixels the pixels row by row, as `0xAARRGGBB`, colors not multiplied by alpha
-    /// @return the image
-    /// @throws IllegalArgumentException if the number of pixels does not fit the size
-    public static PixelImage of(final int width, final int height, final int[] pixels) {
-        return wrap(width, height, pixels.clone());
-    }
-
     /// Creates an image whose pixels are written by the caller, which saves a copy of a large array.
     ///
     /// @param width  the number of columns, at least 1
     /// @param height the number of rows, at least 1
-    /// @param writer writes the pixels into the array, row by row, as `0xAARRGGBB`; must not keep the array
+    /// @param writer writes the pixels into the array, row by row, as `0xAARRGGBB`, colors not
+    ///               multiplied by alpha; must not keep the array
     /// @return the image
     /// @throws IllegalArgumentException if the image has no pixels or more than an array can hold
     public static PixelImage create(final int width, final int height, final Consumer<int[]> writer) {
@@ -44,7 +34,7 @@ public final class PixelImage {
         return new PixelImage(width, height, pixels);
     }
 
-    /// Like [#of(int, int, int\[\])], but without the copy: the caller must not change the array afterwards.
+    /// Creates an image from its pixels without a copy: the caller must not change the array afterwards.
     static PixelImage wrap(final int width, final int height, final int[] pixels) {
         if (width < 1 || height < 1 || (long) width * height != pixels.length) {
             throw new IllegalArgumentException(

@@ -21,8 +21,7 @@ import name.ulbricht.pixelmatrix.engine.PixelImage;
 import name.ulbricht.pixelmatrix.matrix.Chain;
 import name.ulbricht.pixelmatrix.matrix.ColorTransform;
 import name.ulbricht.pixelmatrix.preset.BuiltInPresets;
-import name.ulbricht.pixelmatrix.preset.PresetLibrary;
-import name.ulbricht.pixelmatrix.settings.Settings;
+import name.ulbricht.pixelmatrix.settings.InMemoryPreferencesFactory;
 import name.ulbricht.pixelmatrix.view.LibraryViewModel.Entry;
 import name.ulbricht.pixelmatrix.view.LibraryViewModel.Item;
 import name.ulbricht.pixelmatrix.view.LibraryViewModel.Section;
@@ -37,6 +36,7 @@ class LibraryViewModelTest {
 
     @BeforeEach
     void createViewModel() {
+        InMemoryPreferencesFactory.reset();
         this.main = TestModels.create(this.folder);
         this.library = this.main.getLibrary();
     }
@@ -64,16 +64,32 @@ class LibraryViewModelTest {
         assertEquals(64, thumbnail.width());
         assertEquals(128, thumbnail.height());
         assertEquals(0xFFEFDFCF, thumbnail.argb(10, 10));
-        this.main.closeSelected();
+        this.main.close(this.main.selectedProperty().get());
         assertEquals(128, entry("Invert").thumbnailProperty().get().width());
+    }
+
+    @Test
+    void thumbnailsOfTransparentImagesAreCalculatedWithoutTheCheckerboard() {
+        for (final var size : List.of(100, 400)) {
+            this.main.paste(PixelImage.create(size, size, pixels -> Arrays.fill(pixels, 0x80000000)));
+            final var thumbnail = entry("Invert").thumbnailProperty().get();
+            // half white over the light and the dark fields
+            assertEquals(0xFFFFFFFF, thumbnail.argb(0, 0));
+            assertEquals(0xFFE6E6E6, thumbnail.argb(8, 0));
+        }
+    }
+
+    @Test
+    void failuresDoNotNameTemporaryFiles() {
+        this.library.exportFile(entry("Invert").preset(), this.folder.resolve("missing").resolve("a.json"),
+                this.failures::add);
+        assertEquals(List.of("file or folder not found"), this.failures);
     }
 
     @Test
     void onlyTheNewestImageGetsThumbnails() {
         final var tasks = new ArrayList<Runnable>();
-        final var delayed = new MainViewModel(
-                new Threads(Runnable::run, Runnable::run, tasks::add, Runnable::run), new Settings(),
-                new PresetLibrary(this.folder));
+        final var delayed = TestModels.create(this.folder, Runnable::run, Runnable::run, tasks::add);
         delayed.paste(PixelImage.create(10, 10, _ -> { }));
         delayed.paste(PixelImage.create(20, 20, pixels -> Arrays.fill(pixels, 0xFFFFFFFF)));
         // tasks may add more of them
@@ -133,6 +149,15 @@ class LibraryViewModelTest {
         assertNotEquals(List.of(), names("Own presets"));
     }
 
+    @Test
+    void unexpectedFailuresAreReported() {
+        // there is no other way to cause one
+        this.library.save("Broken", null, this.failures::add);
+        assertEquals(1, this.failures.size());
+        assertFalse(this.main.isSaving());
+        assertEquals(4, titles().size());
+    }
+
     private List<String> titles() {
         return this.library.sectionsProperty().get().stream().map(Section::text).toList();
     }
@@ -151,9 +176,7 @@ class LibraryViewModelTest {
     @Test
     void closingWaitsForPresets() {
         final var tasks = new ArrayList<Runnable>();
-        final var delayed = new MainViewModel(
-                new Threads(Runnable::run, Runnable::run, tasks::add, Runnable::run), new Settings(),
-                new PresetLibrary(this.folder.resolve("own")));
+        final var delayed = TestModels.create(this.folder, Runnable::run, Runnable::run, tasks::add);
         tasks.clear();
         assertFalse(delayed.isSaving());
         final var closed = new ArrayList<String>();

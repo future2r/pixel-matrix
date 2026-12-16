@@ -54,6 +54,25 @@ class ChainHistoryTest {
     }
 
     @Test
+    void quickChangesBackToTheOldValueLeaveNothingToUndo() {
+        this.history.change(state(1), null);
+        this.history.change(state(2), "a");
+        this.history.change(state(1), "a");
+        this.history.undo();
+        assertEquals(ChainState.EMPTY, current());
+    }
+
+    @Test
+    void aChangeAfterTheOldValueStandsAlone() {
+        this.history.change(state(1), null);
+        this.history.change(state(2), "a");
+        this.history.change(state(1), "a");
+        this.history.change(state(3), "a");
+        this.history.undo();
+        assertEquals(state(1), current());
+    }
+
+    @Test
     void otherChangesAreUndoneSeparately() {
         this.history.change(state(1), "a");
         this.history.change(state(2), "b");

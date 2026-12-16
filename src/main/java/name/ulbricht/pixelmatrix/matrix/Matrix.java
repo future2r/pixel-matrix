@@ -2,6 +2,8 @@ package name.ulbricht.pixelmatrix.matrix;
 
 import java.util.Arrays;
 
+import name.ulbricht.pixelmatrix.Messages;
+
 /// An immutable square matrix with 3, 5 or 7 rows.
 public final class Matrix {
 
@@ -10,14 +12,14 @@ public final class Matrix {
 
     private Matrix(final int size, final double[] values) {
         if (size != 3 && size != 5 && size != 7) {
-            throw new IllegalArgumentException("A matrix has 3, 5 or 7 rows, not " + size);
+            throw new IllegalArgumentException(Messages.format("step.error.size", size));
         }
         if (values.length != size * size) {
             throw new IllegalArgumentException("A matrix with " + size + " rows needs " + size * size
                     + " values, not " + values.length);
         }
         for (final var value : values) {
-            Numbers.requireFinite(value, "matrix value");
+            Numbers.requireFinite(value);
         }
         this.size = size;
         this.values = values;

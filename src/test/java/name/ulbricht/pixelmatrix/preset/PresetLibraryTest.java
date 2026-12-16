@@ -72,6 +72,13 @@ class PresetLibraryTest {
     }
 
     @Test
+    void largeFilesAreNotRead() throws IOException {
+        Files.createDirectories(this.folder);
+        Files.writeString(this.folder.resolve("large.json"), " ".repeat((1 << 20) + 1));
+        assertEquals("the file is too large", this.library.load().damaged().getFirst().reason());
+    }
+
+    @Test
     void exportedPresetsCanBeImported() throws IOException {
         final var file = this.temporary.resolve("exported.json");
         PresetLibrary.exportFile(BuiltInPresets.all().get(1), file);

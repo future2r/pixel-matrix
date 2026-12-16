@@ -62,8 +62,10 @@ final class NumberInput {
 
     /// Adds to the number, as if the user had entered the sum.
     void add(final double summand) {
+        // a number that cannot be used, such as a divisor of 0, must not stop the mouse wheel
+        final var start = this.format.parse(this.text.get()).orElse(this.value);
         this.text.set(this.format.format(
-                BigDecimal.valueOf(this.value).add(BigDecimal.valueOf(summand)).doubleValue()));
+                BigDecimal.valueOf(start).add(BigDecimal.valueOf(summand)).doubleValue()));
     }
 
     private void changeText(final String newText) {

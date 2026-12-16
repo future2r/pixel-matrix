@@ -7,7 +7,9 @@ import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalDouble;
 import java.util.function.Consumer;
@@ -15,11 +17,11 @@ import java.util.function.Consumer;
 import javafx.beans.binding.Bindings;
 import javafx.beans.property.BooleanProperty;
 import javafx.beans.property.DoubleProperty;
+import javafx.beans.property.IntegerProperty;
 import javafx.beans.property.ObjectProperty;
-import javafx.beans.property.ReadOnlyIntegerProperty;
-import javafx.beans.property.ReadOnlyIntegerWrapper;
 import javafx.beans.property.SimpleBooleanProperty;
 import javafx.beans.property.SimpleDoubleProperty;
+import javafx.beans.property.SimpleIntegerProperty;
 import javafx.beans.property.SimpleObjectProperty;
 import javafx.beans.value.ObservableValue;
 import javafx.collections.FXCollections;
@@ -58,7 +60,7 @@ public final class MainViewModel {
             FXCollections.unmodifiableObservableList(this.images);
     private final ObjectProperty<ImageViewModel> selected = new SimpleObjectProperty<>(this, "selected");
     private final BooleanProperty gridVisible = new SimpleBooleanProperty(this, "gridVisible", true);
-    private final ReadOnlyIntegerWrapper loading = new ReadOnlyIntegerWrapper(this, "loading");
+    private final IntegerProperty loading = new SimpleIntegerProperty(this, "loading");
     private final BooleanProperty originalVisible = new SimpleBooleanProperty(this, "originalVisible");
     private final BooleanProperty laboratoryVisible = new SimpleBooleanProperty(this, "laboratoryVisible", true);
     private final Calculator calculator;
@@ -73,7 +75,21 @@ public final class MainViewModel {
     private final BooleanProperty libraryVisible = new SimpleBooleanProperty(this, "libraryVisible", true);
     private final ObjectProperty<Appearance> appearance = new SimpleObjectProperty<>(this, "appearance");
     private final RunningSaves saves = new RunningSaves();
+    /// The newest save of each image that is being written.
+    private final Map<ImageViewModel, ImageSave> imageSaves = new HashMap<>();
     private int pastedImages;
+
+    /// A running save of an image.
+    private static final class ImageSave {
+
+        private final Chain chain;
+        /// What waits for its end.
+        private Runnable waiting = () -> { };
+
+        ImageSave(final Chain chain) {
+            this.chain = chain;
+        }
+    }
 
     /// Creates a view model with the presets of the user.
     ///
@@ -148,11 +164,6 @@ public final class MainViewModel {
     /// {@return whether lines separate the pixels at a large zoom}
     public BooleanProperty gridVisibleProperty() {
         return this.gridVisible;
-    }
-
-    /// {@return the number of files that are still being read}
-    public ReadOnlyIntegerProperty loadingProperty() {
-        return this.loading.getReadOnlyProperty();
     }
 
     /// Opens images in the background. A file that is already open comes to the front instead.
@@ -259,15 +270,21 @@ public final class MainViewModel {
         final var saved = image.getChain().chain();
         final var calculation = image.calculationProperty().get();
         final var type = engineTypeProperty().get();
+        final var save = new ImageSave(saved);
+        this.imageSaves.put(image, save);
         this.saves.start();
         this.threads.files().execute(() -> {
             final var failure = write(image.getOriginal(), saved, calculation, type, target);
             this.threads.userInterface().execute(() -> this.saves.finish(failure.isEmpty(), () -> {
+                this.imageSaves.remove(image, save);
                 if (failure.isEmpty()) {
                     image.markSaved(target, saved);
                     remember(target.file());
                 }
                 onResult.accept(failure);
+                if (failure.isEmpty()) {
+                    save.waiting.run();
+                }
             }));
         });
     }
@@ -275,9 +292,7 @@ public final class MainViewModel {
     private static Optional<String> write(final PixelImage original, final Chain chain,
             final Calculation calculation, final EngineType type, final SaveTarget target) {
         try {
-            // the calculation may be behind the chain
-            final var result = calculation != null && calculation.chain().equals(chain) ? calculation.output()
-                    : type.create().apply(chain, original);
+            final var result = result(original, chain, calculation, type);
             ImageFiles.write(result, target.file(), target.format(), target.quality());
             return Optional.empty();
         } catch (AccessDeniedException _) {
@@ -285,8 +300,56 @@ public final class MainViewModel {
         } catch (OutOfMemoryError _) {
             return Optional.of(Messages.format("save.failed.memory", target.file()));
         } catch (final IOException e) {
-            return Optional.of(Messages.format("save.failed.other", target.file(), e.getMessage()));
+            return Optional.of(Messages.format("save.failed.other", target.file(), Messages.describe(e)));
         }
+    }
+
+    /// {@return the result of a chain; the last calculation may be behind it}
+    private static PixelImage result(final PixelImage original, final Chain chain, final Calculation calculation,
+            final EngineType type) {
+        return calculation != null && calculation.chain().equals(chain) ? calculation.output()
+                : type.create().apply(chain, original);
+    }
+
+    /// Delivers the result of the image in the front with its current chain, after a running calculation.
+    ///
+    /// @param onResult receives the result, or empty if there is not enough memory; not called without an image
+    public void requestResult(final Consumer<Optional<PixelImage>> onResult) {
+        withSelected(image -> {
+            final var current = image.getChain().chain();
+            final var calculation = image.calculationProperty().get();
+            final var type = engineTypeProperty().get();
+            // also a finished result takes this way, so that several requests are answered in their order
+            this.threads.calculation().execute(() -> {
+                final var result = tryResult(image.getOriginal(), current, calculation, type);
+                this.threads.userInterface().execute(() -> onResult.accept(result));
+            });
+        });
+    }
+
+    private static Optional<PixelImage> tryResult(final PixelImage original, final Chain chain,
+            final Calculation calculation, final EngineType type) {
+        try {
+            return Optional.of(result(original, chain, calculation, type));
+        } catch (OutOfMemoryError _) {
+            return Optional.empty();
+        }
+    }
+
+    /// {@return whether an image is being saved with its current chain}
+    ///
+    /// @param image the image
+    public boolean isBeingSaved(final ImageViewModel image) {
+        final var save = this.imageSaves.get(image);
+        return save != null && save.chain.equals(image.getChain().chain());
+    }
+
+    /// Runs an action as soon as the running save of an image has finished; not at all if it fails.
+    ///
+    /// @param image  the image, which [is being saved][#isBeingSaved(ImageViewModel)]
+    /// @param action the action, such as closing the image; it replaces an earlier one
+    public void afterSaving(final ImageViewModel image, final Runnable action) {
+        this.imageSaves.get(image).waiting = action;
     }
 
     /// {@return whether images or presets are being saved}
@@ -301,9 +364,9 @@ public final class MainViewModel {
         this.saves.afterwards(action);
     }
 
-    /// {@return the images with changes that are not saved, the one in the front first}
+    /// {@return the images with changes that are neither saved nor being saved, the one in the front first}
     public List<ImageViewModel> getModifiedImages() {
-        return this.images.stream().filter(image -> image.modifiedProperty().get())
+        return this.images.stream().filter(image -> image.modifiedProperty().get() && !isBeingSaved(image))
                 .sorted(Comparator.comparing(image -> image != this.selected.get())).toList();
     }
 
@@ -320,11 +383,6 @@ public final class MainViewModel {
             this.selected.set(neighbor < 0 ? null : this.images.get(neighbor));
         }
         this.images.remove(index);
-    }
-
-    /// Closes the image in the front, if there is one.
-    public void closeSelected() {
-        withSelected(this::close);
     }
 
     /// {@return the folder used last in a file dialog, if it still exists}

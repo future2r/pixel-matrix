@@ -3,6 +3,7 @@ package name.ulbricht.pixelmatrix.preset;
 import java.io.IOException;
 import java.nio.charset.CharacterCodingException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.DirectoryIteratorException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -80,9 +81,11 @@ public final class PresetLibrary {
                         final var content = read(file);
                         presets.add(new Preset(content.name(), Group.OWN, content.chain(), Optional.of(file)));
                     } catch (final IOException e) {
-                        damaged.add(new DamagedFile(file, e.getMessage()));
+                        damaged.add(new DamagedFile(file, Messages.describe(e)));
                     }
                 }
+            } catch (final DirectoryIteratorException e) {
+                throw e.getCause();
             }
         }
         presets.sort(Comparator.comparing(Preset::name, String.CASE_INSENSITIVE_ORDER));

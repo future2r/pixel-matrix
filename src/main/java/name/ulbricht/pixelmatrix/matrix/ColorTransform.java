@@ -2,6 +2,8 @@ package name.ulbricht.pixelmatrix.matrix;
 
 import java.util.Objects;
 
+import name.ulbricht.pixelmatrix.Messages;
+
 /// Mixes the color channels of each pixel: new R, G, B = matrix × old R, G, B + offsets.
 ///
 /// @param matrix      3 rows for the new R, G, B; 3 columns for the old R, G, B
@@ -17,11 +19,11 @@ public record ColorTransform(Matrix matrix, double redOffset, double greenOffset
     public ColorTransform {
         Objects.requireNonNull(matrix);
         if (matrix.size() != 3) {
-            throw new IllegalArgumentException("A color matrix has 3 rows, not " + matrix.size());
+            throw new IllegalArgumentException(Messages.format("step.error.color", matrix.size()));
         }
-        Numbers.requireFinite(redOffset, "offset");
-        Numbers.requireFinite(greenOffset, "offset");
-        Numbers.requireFinite(blueOffset, "offset");
+        Numbers.requireFinite(redOffset);
+        Numbers.requireFinite(greenOffset);
+        Numbers.requireFinite(blueOffset);
         Numbers.requireStrength(strength);
     }
 

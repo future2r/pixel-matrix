@@ -41,6 +41,7 @@ import javafx.stage.Window;
 
 import name.ulbricht.pixelmatrix.Messages;
 import name.ulbricht.pixelmatrix.engine.EngineType;
+import name.ulbricht.pixelmatrix.engine.PixelImage;
 import name.ulbricht.pixelmatrix.image.ImageFiles;
 import name.ulbricht.pixelmatrix.image.SampleImage;
 import name.ulbricht.pixelmatrix.matrix.Chain;
@@ -213,8 +214,10 @@ public final class MainViewController {
         List.of(this.saveMenuItem, this.saveAsMenuItem, this.copyMenuItem, this.closeMenuItem,
                 this.zoomInMenuItem, this.zoomOutMenuItem, this.fitMenuItem,
                 this.originalSizeMenuItem).forEach(item -> item.disableProperty().bind(nothingOpen));
-        this.fitMenuItem.setAccelerator(new DigitCombination(KeyCode.DIGIT0));
-        this.originalSizeMenuItem.setAccelerator(new DigitCombination(KeyCode.DIGIT1));
+        this.zoomInMenuItem.setAccelerator(ZoomCombination.PLUS);
+        this.zoomOutMenuItem.setAccelerator(ZoomCombination.MINUS);
+        this.fitMenuItem.setAccelerator(ZoomCombination.ZERO);
+        this.originalSizeMenuItem.setAccelerator(ZoomCombination.ONE);
         this.saveButton.disableProperty().bind(nothingOpen);
         Map.of(this.openButton, this.openMenuItem, this.saveButton, this.saveMenuItem, this.undoButton,
                 this.undoMenuItem, this.redoButton, this.redoMenuItem).forEach((button, item) ->
@@ -268,7 +271,8 @@ public final class MainViewController {
         });
         // the end of dragging a divider, which consumes the event
         this.splitPane.addEventFilter(MouseEvent.MOUSE_RELEASED, event -> {
-            if (event.getTarget() instanceof final Node node && node.getStyleClass().contains("split-pane-divider")) {
+            // the middle of a divider is a node of its own
+            if (event.getTarget() instanceof final Node node && (isDivider(node) || isDivider(node.getParent()))) {
                 rememberWidths();
             }
         });
@@ -279,6 +283,10 @@ public final class MainViewController {
         this.redoMenuItem.disableProperty().bind(canRedo.not());
         this.redoButton.disableProperty().bind(canRedo.not());
         this.originalButton.armedProperty().subscribe(this.viewModel.originalVisibleProperty()::set);
+    }
+
+    private static boolean isDivider(final Node node) {
+        return node != null && node.getStyleClass().contains("split-pane-divider");
     }
 
     private void showSide(final Node side, final boolean shown, final int index) {
@@ -351,7 +359,7 @@ public final class MainViewController {
     /// Whether the control with the focus needs the space bar itself, such as text fields and buttons.
     private boolean isSpaceUsed() {
         final var owner = this.rootPane.getScene().getFocusOwner();
-        return owner != null && owner != this.imagePane && owner != this.tabPane;
+        return owner != this.imagePane && owner != this.tabPane;
     }
 
     private void initializeStatusBar() {
@@ -427,8 +435,9 @@ public final class MainViewController {
     private void handleOpen() {
         final var chooser = this.dialogs.createFileChooser(Messages.format("open.title"),
                 this.viewModel.getLastFolder(),
-                new ExtensionFilter(Messages.format("open.images"), Dialogs.patterns(ImageFiles.readableExtensions())),
-                new ExtensionFilter(Messages.format("open.allFiles"), "*.*"));
+                new ExtensionFilter(Messages.format("open.images"),
+                        Dialogs.anyCasePatterns(ImageFiles.readableExtensions())),
+                new ExtensionFilter(Messages.format("open.allFiles"), Dialogs.ALL_FILES));
         final var files = chooser.showOpenMultipleDialog(this.rootPane.getScene().getWindow());
         if (files != null) {
             this.viewModel.rememberFolder(files.getFirst().toPath());
@@ -484,7 +493,11 @@ public final class MainViewController {
     }
 
     private void close(final ImageViewModel image) {
-        if (image.modifiedProperty().get()) {
+        // the image may have been closed while it was being saved
+        final var open = this.viewModel.getImages().contains(image);
+        if (open && this.viewModel.isBeingSaved(image)) {
+            this.viewModel.afterSaving(image, () -> close(image));
+        } else if (open && image.modifiedProperty().get()) {
             // asks again if the image was changed while it was being saved
             askUnsaved(image, () -> close(image), () -> this.viewModel.close(image));
         } else {
@@ -534,12 +547,15 @@ public final class MainViewController {
 
     @FXML
     private void handleCopy() {
-        final var picture = this.viewModel.picture().getValue();
-        if (picture != null) {
-            final var content = new ClipboardContent();
-            content.putImage(ImageExchange.toFx(picture));
-            Clipboard.getSystemClipboard().setContent(content);
-        }
+        this.viewModel.requestResult(result -> result.ifPresentOrElse(MainViewController::copy,
+                () -> this.dialogs.show(AlertType.ERROR, Messages.format("menu.edit.copy"), null,
+                        Messages.format("status.outOfMemory"))));
+    }
+
+    private static void copy(final PixelImage image) {
+        final var content = new ClipboardContent();
+        content.putImage(ImageExchange.toFx(image));
+        Clipboard.getSystemClipboard().setContent(content);
     }
 
     @FXML

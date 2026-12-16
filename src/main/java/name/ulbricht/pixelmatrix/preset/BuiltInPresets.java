@@ -108,7 +108,8 @@ public final class BuiltInPresets {
         return convolution(values);
     }
 
-    private static Gradient sobel() {
+    /// {@return the gradient with the Sobel matrices}
+    public static Gradient sobel() {
         return new Gradient(Matrix.of(-1, 0, 1, -2, 0, 2, -1, 0, 1), Matrix.of(-1, -2, -1, 0, 0, 0, 1, 2, 1));
     }
 

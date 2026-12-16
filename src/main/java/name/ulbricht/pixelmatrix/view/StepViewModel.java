@@ -61,10 +61,17 @@ final class StepViewModel {
         // invalid input belongs to a step, so it stays only while the editor itself changes this step
         image.flatMap(ImageViewModel::chainProperty).subscribe(_ -> show(!this.changing));
 
-        this.size.subscribe(value -> change(step -> withSize(step, value), null));
-        this.automaticDivisor.subscribe(value -> change(step -> withAutomaticDivisor(step, value), null));
-        this.edge.subscribe(value -> change(step -> withEdge(step, value), null));
+        this.size.subscribe(value -> select(step -> withSize(step, value)));
+        this.automaticDivisor.subscribe(value -> select(step -> withAutomaticDivisor(step, value)));
+        this.edge.subscribe(value -> select(step -> withEdge(step, value)));
         this.strength.subscribe(value -> change(step -> step.withStrength(value.doubleValue()), "strength"));
+    }
+
+    /// Changes the selected step after a selection; one that cannot be used is taken back.
+    private void select(final UnaryOperator<Step> change) {
+        if (!change(change, null)) {
+            show(false);
+        }
     }
 
     /// Changes the selected step.
@@ -102,8 +109,10 @@ final class StepViewModel {
             case final Convolution convolution -> {
                 this.kind.set(Kind.CONVOLUTION);
                 showMatrix(fresh, convolution.matrix());
-                this.automaticDivisor.set(convolution.divisor().fixed().isEmpty());
-                showNumber(this.divisor, fresh, convolution.divisor().valueFor(convolution.matrix()));
+                final var automatic = convolution.divisor().fixed().isEmpty();
+                this.automaticDivisor.set(automatic);
+                // the user cannot correct invalid input while the divisor is automatic
+                showNumber(this.divisor, fresh || automatic, convolution.divisor().valueFor(convolution.matrix()));
                 showNumber(this.offset, fresh, convolution.offset());
                 this.edge.set(convolution.edge());
                 this.strength.set(convolution.strength());
@@ -150,7 +159,8 @@ final class StepViewModel {
     }
 
     private NumberInput createInput(final int index) {
-        return new NumberInput(this.format, value -> change(step -> withNumber(step, index, value), index));
+        return new NumberInput(this.format, value -> change(step -> withNumber(step, index, value),
+                List.of(this.verticalShown.get(), index)));
     }
 
     /// The rows of the matrix with their offsets.

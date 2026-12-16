@@ -1,6 +1,5 @@
 package name.ulbricht.pixelmatrix.image;
 
-import java.awt.AlphaComposite;
 import java.awt.BasicStroke;
 import java.awt.Color;
 import java.awt.GradientPaint;
@@ -125,7 +124,6 @@ public enum SampleImage {
         final var graphics = image.createGraphics();
         try {
             graphics.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-            graphics.setComposite(AlphaComposite.SrcOver);
             paint(graphics);
         } finally {
             graphics.dispose();

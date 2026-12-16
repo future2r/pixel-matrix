@@ -28,7 +28,7 @@ final class Reference {
                 target[y * source.width() + x] = result;
             }
         }
-        return PixelImage.of(source.width(), source.height(), target);
+        return PixelImage.wrap(source.width(), source.height(), target);
     }
 
     private static float calculate(final Step step, final PixelImage source, final int x, final int y,

@@ -18,7 +18,12 @@ final class TestModels {
     }
 
     static MainViewModel create(final Path folder, final Executor files, final Executor calculation) {
-        return new MainViewModel(new Threads(files, calculation, Runnable::run, Runnable::run), new Settings(),
+        return create(folder, files, calculation, Runnable::run);
+    }
+
+    static MainViewModel create(final Path folder, final Executor files, final Executor calculation,
+            final Executor library) {
+        return new MainViewModel(new Threads(files, calculation, library, Runnable::run), new Settings(),
                 new PresetLibrary(folder.resolve("presets")));
     }
 }

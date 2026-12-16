@@ -24,7 +24,8 @@ with the input according to the strength of the step, and rounded before the nex
   of recent files; further sources are the clipboard and three samples.
 - Saving writes the result in one of these formats. The first time, it asks for a file name, so the original is not
   overwritten by accident.
-- JPEG and BMP put transparent images on white. GIF keeps at most 256 colors, WBMP only black and white.
+- JPEG and BMP put transparent images on white. GIF keeps at most 256 colors and makes partly
+  transparent pixels completely transparent, WBMP keeps only black and white.
 - EXIF data is ignored and not saved, so photos marked as rotated appear unrotated. Of several images in a file, only
   the first one is opened.
 
@@ -71,7 +72,7 @@ and three numbers as `offset`. Numbers may also be fractions as text, such as `"
 |---|---|
 | Wheel, drag | zoom, move the image |
 | Click | pin the pixel lens; `Esc` or another click on the pixel releases it |
-| Hold `Space` | show the original; not while a text field or a button has the focus |
+| Hold `Space` | show the original; only while the image or its tab has the focus |
 | `Ctrl+Z`, `Ctrl+Y` | undo, redo |
 | `Ctrl++`, `Ctrl+-`, `Ctrl+0`, `Ctrl+1` | zoom in, out, fit to window, 100 % |
 | `Ctrl+O`, `Ctrl+S`, `Ctrl+Shift+S`, `Ctrl+W` | open, save, save as, close the tab |
@@ -122,8 +123,9 @@ A release is a commit whose POM carries the version without `-SNAPSHOT`, with a 
 jpackage requires). The next commit moves on to the next `-SNAPSHOT` version. The example releases `1.0.0` from an
 up-to-date `main` without local changes; the quotes are needed in PowerShell.
 
-1. Set the release version. The property `app.version` in `pom.xml` never has the suffix `-SNAPSHOT` and must already
-   be the same version; if not, set it as in step 4.
+1. Set the release version, and remove the sentence that it is not released yet from the top of this file. The
+   property `app.version` in `pom.xml` never has the suffix `-SNAPSHOT` and must already be the same version; if not,
+   set it as in step 4.
 
    ```
    ./mvnw versions:set "-DnewVersion=1.0.0" "-DgenerateBackupPoms=false"

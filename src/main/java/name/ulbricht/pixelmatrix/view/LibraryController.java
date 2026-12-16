@@ -37,6 +37,7 @@ final class LibraryController {
     /// Marks a dragged preset; [LibraryViewModel#getDragged()] returns it.
     static final DataFormat PRESET = new DataFormat("application/x-pixel-matrix-preset");
 
+    private static final List<String> EXTENSIONS = List.of(PresetLibrary.EXTENSION.substring(1));
     private static final double THUMBNAIL_VIEW_SIZE = LibraryViewModel.THUMBNAIL_SIZE / 2.0;
 
     private final LibraryViewModel viewModel;
@@ -208,7 +209,7 @@ final class LibraryController {
     @FXML
     private void handleImport() {
         final var chooser = this.dialogs.createFileChooser(Messages.format("library.import.title"),
-                this.main.getLastFolder(), createFilter());
+                this.main.getLastFolder(), createFilter(Dialogs.anyCasePatterns(EXTENSIONS)));
         final var files = chooser.showOpenMultipleDialog(this.rootPane.getScene().getWindow());
         if (files != null) {
             this.main.rememberFolder(files.getFirst().toPath());
@@ -220,7 +221,7 @@ final class LibraryController {
     private void handleExport() {
         final var preset = this.viewModel.selectedProperty().get();
         final var chooser = this.dialogs.createFileChooser(Messages.format("library.export.title"),
-                this.main.getLastFolder(), createFilter());
+                this.main.getLastFolder(), createFilter(Dialogs.patterns(EXTENSIONS)));
         chooser.setInitialFileName(PresetLibrary.toFileName(preset.name()) + PresetLibrary.EXTENSION);
         final var file = chooser.showSaveDialog(this.rootPane.getScene().getWindow());
         if (file != null) {
@@ -229,8 +230,8 @@ final class LibraryController {
         }
     }
 
-    private static ExtensionFilter createFilter() {
-        return new ExtensionFilter(Messages.format("library.files"), "*" + PresetLibrary.EXTENSION);
+    private static ExtensionFilter createFilter(final List<String> patterns) {
+        return new ExtensionFilter(Messages.format("library.files"), patterns);
     }
 
     @FXML

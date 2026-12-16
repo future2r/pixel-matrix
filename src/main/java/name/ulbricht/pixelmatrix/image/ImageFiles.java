@@ -10,16 +10,20 @@ import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 
 import javax.imageio.IIOImage;
 import javax.imageio.ImageIO;
 import javax.imageio.ImageWriteParam;
 
+import name.ulbricht.pixelmatrix.Messages;
 import name.ulbricht.pixelmatrix.engine.PixelImage;
 import name.ulbricht.pixelmatrix.util.AtomicFile;
 
 /// Reads and writes image files in the formats of the JDK.
 public final class ImageFiles {
+
+    private static final int MAX_GIF_SIZE = 0xFFFF;
 
     private ImageFiles() {
     }
@@ -41,15 +45,33 @@ public final class ImageFiles {
     /// @throws UnsupportedImageException if the content has no known format
     /// @throws IOException               if the file cannot be read or is damaged
     public static PixelImage read(final Path file) throws IOException {
+        if (Files.isDirectory(file)) {
+            // Windows would report a missing permission
+            throw new IOException(Messages.format("image.error.folder"));
+        }
         try (var input = Files.newInputStream(file)) {
             final var image = ImageIO.read(input);
-            if (image == null) {
-                throw new UnsupportedImageException(file);
+            if (image != null) {
+                return convert(image);
             }
-            return convert(image);
+            if (ImageFormat.of(file).equals(Optional.of(ImageFormat.WBMP))) {
+                return convert(readWbmp(file));
+            }
+            throw new UnsupportedImageException(file);
         } catch (final RuntimeException e) {
             // the readers of the JDK do not always report damaged files as an IOException
-            throw new IOException("Damaged image: " + e.getMessage(), e);
+            throw new IOException(Messages.format("image.error.damaged", Messages.describe(e)), e);
+        }
+    }
+
+    /// Reads a file as WBMP. The JDK does not recognize this format if the image is large.
+    private static BufferedImage readWbmp(final Path file) throws IOException {
+        final var reader = ImageIO.getImageReadersByFormatName(ImageFormat.WBMP.name()).next();
+        try (var input = Files.newInputStream(file); var stream = ImageIO.createImageInputStream(input)) {
+            reader.setInput(stream);
+            return reader.read(0);
+        } finally {
+            reader.dispose();
         }
     }
 
@@ -108,6 +130,10 @@ public final class ImageFiles {
     /// @throws IOException if the file cannot be written
     public static void write(final PixelImage image, final Path file, final ImageFormat format, final double quality)
             throws IOException {
+        if (format == ImageFormat.GIF && Math.max(image.width(), image.height()) > MAX_GIF_SIZE) {
+            // the JDK would write a damaged file
+            throw new IOException(Messages.format("image.error.gifSize", MAX_GIF_SIZE));
+        }
         final var content = switch (format) {
             case PNG, TIFF, GIF -> toBufferedImage(image, hasTransparency(image));
             case JPEG, BMP -> toBufferedImage(image, false);
@@ -133,15 +159,16 @@ public final class ImageFiles {
             }
             writer.setOutput(stream);
             writer.write(null, new IIOImage(image, null, null), parameters);
+        } catch (final RuntimeException e) {
+            // like the readers
+            throw new IOException(Messages.describe(e), e);
         } finally {
             writer.dispose();
         }
     }
 
     /// {@return whether an image has pixels that are not completely opaque}
-    ///
-    /// @param image the image
-    public static boolean hasTransparency(final PixelImage image) {
+    static boolean hasTransparency(final PixelImage image) {
         for (var y = 0; y < image.height(); y++) {
             for (var x = 0; x < image.width(); x++) {
                 if (image.argb(x, y) >>> 24 != 0xFF) {

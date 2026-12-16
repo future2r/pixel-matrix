@@ -57,9 +57,9 @@
                     <MenuItem text="%menu.edit.paste" accelerator="Shortcut+V" onAction="#handlePaste" />
                 </Menu>
                 <Menu text="%menu.view">
-                    <MenuItem fx:id="zoomInMenuItem" text="%menu.view.zoomIn" accelerator="Shortcut+PLUS"
+                    <MenuItem fx:id="zoomInMenuItem" text="%menu.view.zoomIn"
                         onAction="#handleZoomIn" />
-                    <MenuItem fx:id="zoomOutMenuItem" text="%menu.view.zoomOut" accelerator="Shortcut+MINUS"
+                    <MenuItem fx:id="zoomOutMenuItem" text="%menu.view.zoomOut"
                         onAction="#handleZoomOut" />
                     <MenuItem fx:id="fitMenuItem" text="%menu.view.fit"
                         onAction="#handleFit" />

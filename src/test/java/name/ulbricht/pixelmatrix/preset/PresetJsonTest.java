@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
 import java.util.List;
+import java.util.Locale;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -77,11 +78,47 @@ class PresetJsonTest {
             {"format":1,"steps":[{"type":"color","offset":[1]}]}                  | "offset" of a color step
             {"format":1,"steps":[{"type":"convolution","matrix":[[1]]}]}          | numbers that do not work
             {"format":1,"steps":[{"type":"convolution","strength":"x"}]}          | "strength" is not a number
+            {"format":1,"steps":[{"type":"color","enabled":"false"}]}             | "enabled" is neither true nor false
+            {"format":1,"steps":[{"type":"color","enabled":null}]}                | "enabled" is neither true nor false
+            {"format":1,"name":"a","steps":[]} x          | no valid JSON
+            {"format":1,"name":"a","steps":[]} {}         | no valid JSON
             {"format":1,"steps":[{"type":"convolution","matrix":[[true]]}]}       | "matrix" is not a number
             """)
     void invalidFilesNameTheReason(final String text, final String reason) {
         final var message = assertThrows(IOException.class, () -> PresetJson.parse(text)).getMessage();
         assertTrue(message.startsWith(reason), message);
+    }
+
+    @Test
+    void textsTheJsonLibraryCannotHandleAreReported() {
+        for (final var text : List.of("{\"format\":" + "1".repeat(2000) + "}",
+                "{\"x\":" + "[".repeat(5000) + "]".repeat(5000) + "}")) {
+            final var message = assertThrows(IOException.class, () -> PresetJson.parse(text)).getMessage();
+            assertTrue(message.startsWith("no valid JSON"), message);
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', quoteCharacter = '~', textBlock = """
+            "type":"convolution","matrix":[[1]] | eine Matrix hat 3, 5 oder 7 Zeilen, nicht 1
+            "type":"convolution","matrix":M,"strength":1.0001 | die Stärke muss zwischen 0 und 1 liegen
+            "type":"convolution","matrix":M,"divisor":0 | der Divisor darf nicht 0 sein
+            "type":"convolution","matrix":M,"offset":1e39 | die Zahl ist zu groß: 1.0E39
+            "type":"gradient","horizontal":M,"vertical":L | beide Matrizen eines Gradienten brauchen dieselbe Größe
+            "type":"color","matrix":L | eine Farbmatrix hat 3 Zeilen, nicht 5
+            """)
+    void reasonsAreInTheLanguageOfTheUser(final String step, final String reason) {
+        final var text = "{\"format\":1,\"name\":\"a\",\"steps\":[{"
+                + step.replace("M", "[[1,0,0],[0,1,0],[0,0,1]]")
+                        .replace("L", "[[1,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0]]") + "}]}";
+        final var before = Locale.getDefault();
+        Locale.setDefault(Locale.GERMANY);
+        try {
+            assertEquals("unbrauchbare Zahlen (" + reason + ")",
+                    assertThrows(IOException.class, () -> PresetJson.parse(text)).getMessage());
+        } finally {
+            Locale.setDefault(before);
+        }
     }
 
     @Test

@@ -64,6 +64,11 @@ final class ChainHistory {
         this.later.clear();
         this.lastValue = value;
         this.lastTime = now;
+        if (changed.chain().equals(this.earlier.element().chain())) {
+            // back at the old value, so nothing is left to undo
+            this.earlier.pop();
+            this.lastValue = null;
+        }
         show(changed);
     }
 

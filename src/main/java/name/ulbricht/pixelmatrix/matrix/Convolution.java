@@ -18,7 +18,7 @@ public record Convolution(Matrix matrix, Divisor divisor, double offset, EdgeMod
         Objects.requireNonNull(matrix);
         Objects.requireNonNull(divisor);
         Objects.requireNonNull(edge);
-        Numbers.requireFinite(offset, "offset");
+        Numbers.requireFinite(offset);
         Numbers.requireStrength(strength);
         Numbers.requireDivisor(divisor.valueFor(matrix));
     }

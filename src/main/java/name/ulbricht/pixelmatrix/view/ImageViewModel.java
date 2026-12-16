@@ -323,7 +323,10 @@ public final class ImageViewModel {
         this.calculator.calculate(this.original, getChain(), this.calculation.get(), this::show);
     }
 
-    private void show(final Calculation result) {
+    /// Takes over a finished calculation.
+    ///
+    /// @param result the calculation, or `null` if there was not enough memory
+    void show(final Calculation result) {
         this.calculating = false;
         this.outOfMemory.set(result == null);
         if (result != null) {

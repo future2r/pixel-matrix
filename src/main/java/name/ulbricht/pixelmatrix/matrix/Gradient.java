@@ -2,6 +2,8 @@ package name.ulbricht.pixelmatrix.matrix;
 
 import java.util.Objects;
 
+import name.ulbricht.pixelmatrix.Messages;
+
 /// Finds edges in every direction: √(x² + y²) / divisor, with the sums x and y of two matrices.
 ///
 /// @param horizontal the matrix for x, which reacts to changes from left to right
@@ -19,7 +21,7 @@ public record Gradient(Matrix horizontal, Matrix vertical, double divisor, EdgeM
         Objects.requireNonNull(vertical);
         Objects.requireNonNull(edge);
         if (horizontal.size() != vertical.size()) {
-            throw new IllegalArgumentException("The matrices of a gradient must have the same size");
+            throw new IllegalArgumentException(Messages.format("step.error.gradient"));
         }
         Numbers.requireDivisor(divisor);
         Numbers.requireStrength(strength);

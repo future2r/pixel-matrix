@@ -1,6 +1,7 @@
 package name.ulbricht.pixelmatrix.image;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -15,6 +16,7 @@ import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 import javax.imageio.ImageIO;
 
@@ -92,6 +94,18 @@ class ImageFilesTest {
     }
 
     @Test
+    void grayImagesKeepTheirTransparency() {
+        final var model = new ComponentColorModel(ColorSpace.getInstance(ColorSpace.CS_GRAY), true, false,
+                ComponentColorModel.TRANSLUCENT, DataBuffer.TYPE_BYTE);
+        final var image = new BufferedImage(model, model.createCompatibleWritableRaster(2, 1), false, null);
+        image.getRaster().setPixel(0, 0, new int[] {128, 64});
+        image.getRaster().setPixel(1, 0, new int[] {255, 255});
+        final var converted = ImageFiles.convert(image);
+        assertEquals(0x40808080, converted.argb(0, 0));
+        assertEquals(0xFFFFFFFF, converted.argb(1, 0));
+    }
+
+    @Test
     void otherColorSpacesAreConverted() {
         final var model = new ComponentColorModel(ColorSpace.getInstance(ColorSpace.CS_LINEAR_RGB), false, false,
                 ComponentColorModel.OPAQUE, DataBuffer.TYPE_BYTE);
@@ -114,6 +128,8 @@ class ImageFilesTest {
         Files.write(file, Arrays.copyOf(Files.readAllBytes(file), 60));
         assertThrows(IOException.class, () -> ImageFiles.read(file));
         assertThrows(NoSuchFileException.class, () -> ImageFiles.read(this.folder.resolve("missing.png")));
+        assertEquals("this is a folder",
+                assertThrows(IOException.class, () -> ImageFiles.read(this.folder)).getMessage());
     }
 
     @Test
@@ -137,13 +153,43 @@ class ImageFilesTest {
         assertEquals(48, read.width());
         assertEquals(0xFF000000, read.argb(4, 8));
         assertEquals(0xFFFFFFFF, read.argb(24, 8));
-        if (format.isTransparent()) {
+        if (Set.of(ImageFormat.PNG, ImageFormat.TIFF, ImageFormat.GIF).contains(format)) {
             assertEquals(0, read.argb(44, 8) >>> 24);
         } else {
             assertEquals(0xFFFFFFFF, read.argb(44, 8));
         }
         try (var files = Files.list(this.folder)) {
             assertEquals(List.of(file), files.toList());
+        }
+    }
+
+    @Test
+    void largeBlackAndWhiteImagesCanBeReadAgain() throws IOException {
+        final var file = this.folder.resolve("large.WBMP");
+        ImageFiles.write(SampleImage.LANDSCAPE.create(), file, ImageFormat.WBMP, 1);
+        final var read = ImageFiles.read(file);
+        assertEquals(SampleImage.LANDSCAPE.create().width(), read.width());
+        assertEquals(SampleImage.LANDSCAPE.create().height(), read.height());
+    }
+
+    @Test
+    void unexpectedFailuresOfTheWritersAreReported() {
+        final var image = PixelImage.create(1, 1, _ -> { });
+        final var file = this.folder.resolve("image.jpg");
+        // there is no such quality
+        assertThrows(IOException.class, () -> ImageFiles.write(image, file, ImageFormat.JPEG, 2));
+        assertFalse(Files.exists(file));
+    }
+
+    @Test
+    void imagesTooLargeForGifAreRejected() {
+        final var file = this.folder.resolve("wide.gif");
+        for (final var size : new int[][] {{65_536, 1}, {1, 65_536}}) {
+            final var image = PixelImage.create(size[0], size[1], _ -> { });
+            final var failure =
+                    assertThrows(IOException.class, () -> ImageFiles.write(image, file, ImageFormat.GIF, 1));
+            assertEquals("GIF allows at most 65,535 pixels per side", failure.getMessage());
+            assertFalse(Files.exists(file));
         }
     }
 
@@ -174,7 +220,7 @@ class ImageFilesTest {
     @ParameterizedTest
     @EnumSource(SampleImage.class)
     void samplesAreAlwaysTheSame(final SampleImage sample) {
-        assertEquals(sample.create().argb(600, 500), sample.create().argb(600, 500));
+        assertEquals(sample.create(), sample.create());
         assertEquals(sample == SampleImage.SHAPES, ImageFiles.hasTransparency(sample.create()));
     }
 

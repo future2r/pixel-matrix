@@ -34,6 +34,7 @@ class ViewportTest {
         final var small = Viewport.of(100, 100).resized(400, 300);
         assertEquals(1, small.fitted(1).zoom());
         assertEquals(3, small.fitted(Viewport.MAX_ZOOM).zoom());
+        assertEquals(0.025, Viewport.of(40_000, 10).resized(1000, 800).fitted(1).zoom());
     }
 
     @Test

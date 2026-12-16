@@ -16,5 +16,5 @@
     </HBox>
     <Label fx:id="titleLabel" wrapText="true" />
     <GridPane fx:id="cellGrid" styleClass="lens-grid" />
-    <Label fx:id="calculationLabel" styleClass="lens-calculation" wrapText="true" />
+    <Label fx:id="calculationLabel" wrapText="true" />
 </VBox>

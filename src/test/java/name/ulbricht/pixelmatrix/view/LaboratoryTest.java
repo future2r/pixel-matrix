@@ -24,6 +24,7 @@ import name.ulbricht.pixelmatrix.matrix.Convolution;
 import name.ulbricht.pixelmatrix.matrix.EdgeMode;
 import name.ulbricht.pixelmatrix.matrix.Gradient;
 import name.ulbricht.pixelmatrix.matrix.Step;
+import name.ulbricht.pixelmatrix.settings.InMemoryPreferencesFactory;
 import name.ulbricht.pixelmatrix.view.StepViewModel.Kind;
 
 /// The chain, the editor and the lens together, without their views.
@@ -42,6 +43,7 @@ class LaboratoryTest {
     @BeforeEach
     void openImages() throws IOException {
         Locale.setDefault(Locale.Category.FORMAT, Locale.GERMANY);
+        InMemoryPreferencesFactory.reset();
         this.viewModel = TestModels.create(this.folder, Runnable::run, this.calculations::add);
         this.chain = this.viewModel.getChain();
         this.step = this.viewModel.getStep();
@@ -136,6 +138,28 @@ class LaboratoryTest {
     }
 
     @Test
+    void theAutomaticDivisorReplacesInvalidInput() {
+        this.chain.addConvolution();
+        this.step.automaticDivisorProperty().set(false);
+        this.step.getDivisor().textProperty().set("x");
+        assertFalse(this.step.getDivisor().validProperty().get());
+        this.step.automaticDivisorProperty().set(true);
+        assertEquals("1", this.step.getDivisor().textProperty().get());
+        assertTrue(this.step.getDivisor().validProperty().get());
+    }
+
+    @Test
+    void anImpossibleAutomaticDivisorIsNotSelected() {
+        this.chain.addConvolution();
+        this.step.automaticDivisorProperty().set(false);
+        enter(0, "3" + "0".repeat(38));
+        enter(1, "3" + "0".repeat(38));
+        this.step.automaticDivisorProperty().set(true);
+        assertTrue(convolution().divisor().fixed().isPresent());
+        assertFalse(this.step.automaticDivisorProperty().get());
+    }
+
+    @Test
     void allValuesOfAConvolution() {
         this.chain.addConvolution();
         this.step.sizeProperty().set(5);
@@ -169,6 +193,18 @@ class LaboratoryTest {
     }
 
     @Test
+    void bothMatricesOfAGradientAreUndoneSeparately() {
+        this.chain.addGradient();
+        enter(0, "-3");
+        this.step.verticalShownProperty().set(true);
+        enter(0, "-4");
+        this.viewModel.undo();
+        final var gradient = (Gradient) selectedStep();
+        assertEquals(-3, gradient.horizontal().value(0, 0));
+        assertEquals(-1, gradient.vertical().value(0, 0));
+    }
+
+    @Test
     void theOffsetsOfAColorStepAreInTheLastColumn() {
         this.chain.addColor();
         enter(4, "0,25");
@@ -179,13 +215,32 @@ class LaboratoryTest {
     }
 
     @Test
-    void addingWithTheWheel() {
+    void addingKeepsDecimalNumbersExact() {
         this.chain.addConvolution();
         input(0).add(0.1);
         input(0).add(0.1);
         input(0).add(0.1);
         assertEquals("0,3", text(0));
         assertEquals(0.3, convolution().matrix().value(0, 0));
+    }
+
+    @Test
+    void addingPassesNumbersThatCannotBeUsed() {
+        this.chain.addConvolution();
+        this.step.automaticDivisorProperty().set(false);
+        final var divisor = this.step.getDivisor();
+        divisor.add(-1);
+        assertEquals("0", divisor.textProperty().get());
+        assertFalse(divisor.validProperty().get());
+        divisor.add(-1);
+        assertEquals("-1", divisor.textProperty().get());
+        assertEquals(-1, convolution().divisor().fixed().orElseThrow());
+        divisor.add(1);
+        divisor.add(1);
+        assertEquals("1", divisor.textProperty().get());
+        divisor.textProperty().set("x");
+        divisor.add(1);
+        assertEquals("2", divisor.textProperty().get());
     }
 
     @Test
@@ -241,6 +296,7 @@ class LaboratoryTest {
     @Test
     void anotherEngineCalculatesAgain() {
         invert();
+        assertEquals(EngineType.VECTOR, this.image.calculationProperty().get().type());
         this.viewModel.engineTypeProperty().set(EngineType.JAVA);
         calculate();
         assertEquals(EngineType.JAVA, this.image.calculationProperty().get().type());
@@ -270,6 +326,18 @@ class LaboratoryTest {
         calculate();
         assertEquals("→ 50% mixed with 127 → 78",
                 this.lens.contentProperty().get().lines().getLast().replace(" ", "").replace("50 %", "50%"));
+    }
+
+    @Test
+    void theLensShowsTheSelectedChannel() {
+        this.chain.addConvolution();
+        calculate();
+        this.image.movePointer(4.5, 2.5);
+        for (final var channel : LensViewModel.Channel.values()) {
+            this.lens.channelProperty().set(channel);
+            final var value = this.image.getOriginal().argb(4, 2) >> 16 - 8 * channel.ordinal() & 0xFF;
+            assertEquals(Integer.toString(value), this.lens.contentProperty().get().cells().get(4).value());
+        }
     }
 
     @Test

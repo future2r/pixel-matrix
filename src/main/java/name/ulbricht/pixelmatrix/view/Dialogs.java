@@ -3,10 +3,13 @@ package name.ulbricht.pixelmatrix.view;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
+import java.util.stream.Stream;
 
 import javafx.beans.binding.Bindings;
 import javafx.scene.Node;
+import javafx.scene.Scene;
 import javafx.scene.control.Alert;
 import javafx.scene.control.Alert.AlertType;
 import javafx.scene.control.ButtonBar.ButtonData;
@@ -25,6 +28,9 @@ import name.ulbricht.pixelmatrix.image.ImageFormat;
 /// The dialogs of the controllers.
 final class Dialogs {
 
+    /// The patterns for all files; on Linux, the first one leaves out names without extension.
+    static final List<String> ALL_FILES = List.of("*.*", "*");
+
     private static final int MAX_TEXT_WIDTH = 480;
 
     /// The answer to the question about unsaved changes.
@@ -34,13 +40,18 @@ final class Dialogs {
         CANCEL
     }
 
-    private final Node owner;
+    /// The last scene of the owner; its area may be hidden before a message appears.
+    private Scene scene;
 
     /// Creates the dialogs of a controller.
     ///
     /// @param owner a node of the window they belong to
     Dialogs(final Node owner) {
-        this.owner = owner;
+        owner.sceneProperty().subscribe(current -> {
+            if (current != null) {
+                this.scene = current;
+            }
+        });
     }
 
     /// Shows a message without waiting for the user.
@@ -49,10 +60,10 @@ final class Dialogs {
     }
 
     private <T extends Dialog<?>> T prepare(final T dialog, final String title, final String header) {
-        dialog.initOwner(this.owner.getScene().getWindow());
+        dialog.initOwner(this.scene.getWindow());
         // the dialog takes over the style sheets of its owner, but not the color scheme
         dialog.getDialogPane().getScene().getPreferences()
-                .setColorScheme(this.owner.getScene().getPreferences().getColorScheme());
+                .setColorScheme(this.scene.getPreferences().getColorScheme());
         dialog.setTitle(title);
         dialog.setHeaderText(header);
         dialog.getDialogPane().setPrefWidth(MAX_TEXT_WIDTH);
@@ -105,7 +116,7 @@ final class Dialogs {
                 filters.toArray(ExtensionFilter[]::new));
         chooser.setSelectedExtensionFilter(filters.get(image.getSuggestedFormat().ordinal()));
         chooser.setInitialFileName(image.getSuggestedFileName());
-        final var selected = chooser.showSaveDialog(this.owner.getScene().getWindow());
+        final var selected = chooser.showSaveDialog(this.scene.getWindow());
         if (selected == null) {
             return Optional.empty();
         }
@@ -133,6 +144,12 @@ final class Dialogs {
 
     static List<String> patterns(final List<String> extensions) {
         return extensions.stream().map(extension -> "*." + extension).toList();
+    }
+
+    /// The patterns for opening files; file dialogs on Linux distinguish upper and lower case.
+    static List<String> anyCasePatterns(final List<String> extensions) {
+        return patterns(extensions.stream()
+                .flatMap(extension -> Stream.of(extension, extension.toUpperCase(Locale.ROOT))).toList());
     }
 
     static Path withExtension(final Path file, final String extension) {

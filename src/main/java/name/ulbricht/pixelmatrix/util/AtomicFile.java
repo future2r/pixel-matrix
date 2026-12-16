@@ -31,7 +31,7 @@ public final class AtomicFile {
     /// @param content writes the content
     /// @throws IOException if writing fails; the target is unchanged then
     public static void write(final Path target, final Content content) throws IOException {
-        // a link stays a link
+        // a link to an existing file stays a link
         final var file = Files.exists(target) ? target.toRealPath() : target.toAbsolutePath();
         // without the name of the target, which may already have the largest possible length
         final var temporary = file.resolveSibling(UUID.randomUUID() + ".tmp");
@@ -40,7 +40,8 @@ public final class AtomicFile {
                     StandardOpenOption.WRITE)) {
                 content.writeTo(output);
             }
-            Files.move(temporary, file, StandardCopyOption.REPLACE_EXISTING);
+            // without this option, Windows deletes the old file first, and it is lost if the new one cannot be moved
+            Files.move(temporary, file, StandardCopyOption.ATOMIC_MOVE);
         } finally {
             Files.deleteIfExists(temporary);
         }

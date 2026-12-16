@@ -20,7 +20,7 @@ public record Viewport(int imageWidth, int imageHeight, double centerX, double c
                        int height) {
 
     /// The smallest zoom.
-    public static final double MIN_ZOOM = 0.05;
+    public static final double MIN_ZOOM = 0.01;
 
     /// The largest zoom.
     public static final double MAX_ZOOM = 32;

@@ -22,7 +22,7 @@ import name.ulbricht.pixelmatrix.matrix.Step;
 
 class CalculationTest {
 
-    private static final PixelImage SOURCE = PixelImage.of(23, 17, new Random(1).ints(23 * 17).toArray());
+    private static final PixelImage SOURCE = PixelImage.wrap(23, 17, new Random(1).ints(23 * 17).toArray());
     private static final Step BLUR = new Convolution(Matrix.of(1, 2, 1, 2, 4, 2, 1, 2, 1));
     private static final Step INVERT =
             new ColorTransform(Matrix.of(-1, 0, 0, 0, -1, 0, 0, 0, -1), 255, 255, 255, 0.7, true);

@@ -75,7 +75,7 @@ class EngineTest {
     @ParameterizedTest
     @EnumSource
     void colorsAreMixedAndAlphaIsKept(final EngineType type) {
-        final var image = PixelImage.of(1, 1, new int[] {0x80102030});
+        final var image = PixelImage.wrap(1, 1, new int[] {0x80102030});
         final var swap = new ColorTransform(Matrix.of(0, 0, 1, 0, 1, 0, 1, 0, 0), 1, 0, 0);
         assertEquals(0x80312010, type.create().apply(swap, image).argb(0, 0));
         final var invert = new ColorTransform(INVERT, 255, 255, 255);
@@ -121,12 +121,26 @@ class EngineTest {
         final var engine = type.create();
         for (final var size : SIZES) {
             final var image = random(size[0], size[1]);
-            final var copy = PixelImage.of(image.width(), image.height(), image.pixels());
+            final var copy = PixelImage.wrap(image.width(), image.height(), image.pixels().clone());
             for (final var step : steps()) {
                 assertEquals(Reference.apply(step, image), engine.apply(step, image),
                         () -> type + " " + image + " " + step);
             }
             assertEquals(copy, image, "the source must not change");
+        }
+    }
+
+    @Test
+    void bothEnginesTreatSumsWithoutLimitsTheSame() {
+        final var image = random(37, 5);
+        // the sums become infinite or, as a difference of infinite values, no number
+        final var huge = Matrix.center(3).with(0, 0, 1e38).with(0, 2, -1e38).with(2, 0, 3e38).with(2, 2, -3e38);
+        for (final var step : List.of(
+                new Convolution(huge, Divisor.of(1e-3), 0, EdgeMode.REPEAT, 0.5, true),
+                new Gradient(huge, huge, 1e-3, EdgeMode.BLACK, 1, true),
+                new ColorTransform(huge, 0, 3e38, -3e38, 0.5, true))) {
+            assertEquals(EngineType.JAVA.create().apply(step, image), EngineType.VECTOR.create().apply(step, image),
+                    step::toString);
         }
     }
 
@@ -152,7 +166,7 @@ class EngineTest {
     }
 
     private static PixelImage random(final int width, final int height) {
-        return PixelImage.of(width, height, new Random(1).ints((long) width * height).toArray());
+        return PixelImage.wrap(width, height, new Random(1).ints((long) width * height).toArray());
     }
 
     private static PixelImage gray(final int width, final int height, final int... values) {
@@ -160,6 +174,6 @@ class EngineTest {
         for (var i = 0; i < values.length; i++) {
             pixels[i] = 0xFF000000 | values[i] * 0x010101;
         }
-        return PixelImage.of(width, height, pixels);
+        return PixelImage.wrap(width, height, pixels);
     }
 }

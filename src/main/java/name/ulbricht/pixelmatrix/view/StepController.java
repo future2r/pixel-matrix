@@ -75,6 +75,9 @@ final class StepController {
         this.divisorField.setInput(this.viewModel.getDivisor());
         this.divisorField.disableProperty().bind(this.viewModel.automaticDivisorProperty());
         this.automaticBox.selectedProperty().bindBidirectional(this.viewModel.automaticDivisorProperty());
+        // a selection taken back at once does not reach the box through the binding
+        this.automaticBox.setOnAction(_ ->
+                this.automaticBox.setSelected(this.viewModel.automaticDivisorProperty().get()));
         this.offsetField.setInput(this.viewModel.getOffset());
         this.edgeBox.getItems().setAll(EdgeMode.values());
         this.edgeBox.setConverter(new ValueConverter<>(edge -> Messages.format("step.edge." + edge)));

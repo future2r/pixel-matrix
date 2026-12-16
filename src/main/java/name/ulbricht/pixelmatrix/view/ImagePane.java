@@ -90,7 +90,11 @@ public final class ImagePane extends Region {
         return this.gridVisible;
     }
 
-    private void changeImage(final ImageViewModel newImage) {
+    private void changeImage(final ImageViewModel oldImage, final ImageViewModel newImage) {
+        if (oldImage != null) {
+            // it does not notice when the pointer leaves the pane
+            oldImage.removePointer();
+        }
         this.viewportSubscription.unsubscribe();
         endDrag();
         // a layout is done at most once per frame, however many changes there are

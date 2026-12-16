@@ -34,8 +34,19 @@ public final class ImageRenderer {
         if (section.zoom() >= 1) {
             enlarge(image, section, grid && section.zoom() >= MIN_GRID_ZOOM, target);
         } else {
-            reduce(image, section, target);
+            reduce(image, section, ImageRenderer::onChecker, target);
         }
+    }
+
+    /// {@return a smaller copy of an image, which stays transparent where the image is}
+    ///
+    /// @param image  the image
+    /// @param zoom   the number of pixels of the copy per image pixel, less than 1
+    /// @param width  the number of columns of the copy
+    /// @param height the number of rows of the copy
+    public static PixelImage shrink(final PixelImage image, final double zoom, final int width, final int height) {
+        return PixelImage.create(width, height, pixels -> reduce(image, new ImageSection(0, 0, zoom, width, height),
+                (sums, index, scale, _, _) -> average(sums, index, scale), pixels));
     }
 
     private static void enlarge(final PixelImage image, final ImageSection section, final boolean grid,
@@ -93,7 +104,20 @@ public final class ImageRenderer {
                 (float) (blue + (line - blue) * GRID_OPACITY));
     }
 
-    private static void reduce(final PixelImage image, final ImageSection section, final int[] target) {
+    /// Makes a pixel out of sums of red, green, blue, each multiplied by alpha, and of alpha.
+    @FunctionalInterface
+    private interface Average {
+
+        /// @param sums  the sums of one row
+        /// @param index the position of the sums of the pixel
+        /// @param scale the sum of alpha of an opaque pixel
+        /// @param x     the column of the pixel
+        /// @param y     the row of the pixel
+        int of(float[] sums, int index, float scale, int x, int y);
+    }
+
+    private static void reduce(final PixelImage image, final ImageSection section, final Average average,
+            final int[] target) {
         final var width = section.width();
         final var columns = new Span[width];
         Arrays.setAll(columns, x -> Span.of(section.left(), section.zoom(), x, image.width()));
@@ -106,7 +130,7 @@ public final class ImageRenderer {
             }
             for (var x = 0; x < width; x++) {
                 final var area = columns[x].size() * rows.size();
-                target[y * width + x] = area <= 0 ? 0 : average(sums, 4 * x, area * 255, checker(x, y));
+                target[y * width + x] = area <= 0 ? 0 : average.of(sums, 4 * x, area * 255, x, y);
             }
         });
     }
@@ -134,8 +158,14 @@ public final class ImageRenderer {
         }
     }
 
-    private static int average(final float[] sums, final int index, final float scale, final int checker) {
-        final var background = checker * Math.max(0, 1 - sums[index + 3] / scale);
+    private static int average(final float[] sums, final int index, final float scale) {
+        final var alpha = sums[index + 3];
+        return alpha <= 0 ? 0 : round(255 * alpha / scale) << 24
+                | argb(sums[index] / alpha, sums[index + 1] / alpha, sums[index + 2] / alpha) & 0xFFFFFF;
+    }
+
+    private static int onChecker(final float[] sums, final int index, final float scale, final int x, final int y) {
+        final var background = checker(x, y) * Math.max(0, 1 - sums[index + 3] / scale);
         return argb(sums[index] / scale + background, sums[index + 1] / scale + background,
                 sums[index + 2] / scale + background);
     }

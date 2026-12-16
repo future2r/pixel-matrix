@@ -12,7 +12,6 @@ import java.util.OptionalDouble;
 
 import jakarta.json.Json;
 import jakarta.json.JsonArray;
-import jakarta.json.JsonException;
 import jakarta.json.JsonNumber;
 import jakarta.json.JsonObject;
 import jakarta.json.JsonString;
@@ -49,8 +48,11 @@ final class PresetJson {
     ///
     /// @throws IOException if the text is not a valid preset; the message names the reason
     static Content parse(final String text) throws IOException {
-        try (var reader = Json.createReader(new StringReader(text))) {
-            final var root = reader.readObject();
+        try (var parser = Json.createParser(new StringReader(text))) {
+            parser.next();
+            final var root = parser.getObject();
+            // reports text after the object
+            parser.hasNext();
             final var format = number(root, "format", null);
             if (format != FORMAT) {
                 throw error("version", NUMBERS.format(format));
@@ -64,18 +66,19 @@ final class PresetJson {
                 throw error(name.isEmpty() ? "noName" : "noSteps");
             }
             return new Content(name, new Chain(steps));
-        } catch (final JsonException e) {
-            throw new IOException(Messages.format("preset.error.syntax", e.getMessage()), e);
         } catch (final IllegalArgumentException e) {
             // thrown by the steps for numbers they cannot use
             throw new IOException(Messages.format("preset.error.values", e.getMessage()), e);
+        } catch (final RuntimeException e) {
+            // not only a JsonException: the library has limits for the depth and the length of numbers
+            throw new IOException(Messages.format("preset.error.syntax", Messages.describe(e)), e);
         }
     }
 
     private static Step step(final JsonObject json) throws IOException {
         final var type = text(json, "type", null);
         final var strength = number(json, "strength", 1.0);
-        final var enabled = !JsonValue.FALSE.equals(json.get("enabled"));
+        final var enabled = isEnabled(json);
         return switch (type) {
             case "convolution" -> new Convolution(matrix(json, "matrix"), divisor(json), number(json, "offset", 0.0),
                     edge(json), strength, enabled);
@@ -92,6 +95,14 @@ final class PresetJson {
             }
             default -> throw error("type", type);
         };
+    }
+
+    private static boolean isEnabled(final JsonObject json) throws IOException {
+        final var value = json.getOrDefault("enabled", JsonValue.TRUE);
+        if (!value.equals(JsonValue.TRUE) && !value.equals(JsonValue.FALSE)) {
+            throw error("boolean", "enabled");
+        }
+        return value.equals(JsonValue.TRUE);
     }
 
     private static Divisor divisor(final JsonObject json) throws IOException {

@@ -10,34 +10,27 @@ import java.util.Optional;
 public enum ImageFormat {
 
     /// Lossless, with transparency.
-    PNG(true, "png"),
+    PNG("png"),
 
     /// With losses that depend on the quality, without transparency.
-    JPEG(false, "jpg", "jpeg"),
+    JPEG("jpg", "jpeg"),
 
     /// Lossless, with transparency.
-    TIFF(true, "tif", "tiff"),
+    TIFF("tif", "tiff"),
 
     /// Lossless, without transparency.
-    BMP(false, "bmp"),
+    BMP("bmp"),
 
     /// At most 256 colors; pixels are either transparent or not.
-    GIF(true, "gif"),
+    GIF("gif"),
 
     /// Black and white.
-    WBMP(false, "wbmp");
+    WBMP("wbmp");
 
-    private final boolean transparent;
     private final List<String> extensions;
 
-    ImageFormat(final boolean transparent, final String... extensions) {
-        this.transparent = transparent;
+    ImageFormat(final String... extensions) {
         this.extensions = List.of(extensions);
-    }
-
-    /// {@return whether the format knows transparent pixels; otherwise they are put on white}
-    public boolean isTransparent() {
-        return this.transparent;
     }
 
     /// {@return the file name extensions without dot, the usual one first}

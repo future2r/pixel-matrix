@@ -15,6 +15,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
@@ -28,8 +29,10 @@ import javafx.event.EventType;
 import javafx.scene.Node;
 import javafx.scene.Parent;
 import javafx.scene.Scene;
+import javafx.scene.control.Alert.AlertType;
 import javafx.scene.control.Button;
 import javafx.scene.control.ButtonType;
+import javafx.scene.control.CheckBox;
 import javafx.scene.control.CheckMenuItem;
 import javafx.scene.control.DialogPane;
 import javafx.scene.control.Label;
@@ -47,11 +50,13 @@ import javafx.scene.input.KeyEvent;
 import javafx.scene.input.MouseButton;
 import javafx.scene.input.MouseEvent;
 import javafx.scene.input.ScrollEvent;
+import javafx.scene.layout.GridPane;
 import javafx.scene.layout.Region;
 import javafx.stage.Stage;
 import javafx.stage.WindowEvent;
 
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.junit.jupiter.api.io.TempDir;
@@ -64,6 +69,7 @@ import name.ulbricht.pixelmatrix.preset.BuiltInPresets;
 import name.ulbricht.pixelmatrix.settings.Appearance;
 import name.ulbricht.pixelmatrix.settings.InMemoryPreferencesFactory;
 import name.ulbricht.pixelmatrix.settings.Settings;
+import name.ulbricht.pixelmatrix.settings.WindowBounds;
 
 /// Operates the content of the main window. JavaFX runs on its headless platform (`test.jvm.options` in the
 /// POM), so the tests need no display and open no window.
@@ -81,6 +87,11 @@ class MainViewTest {
         Platform.setImplicitExit(false);
         Platform.startup(() -> started.complete(null));
         started.get(30, TimeUnit.SECONDS);
+    }
+
+    @BeforeEach
+    void resetSettings() {
+        InMemoryPreferencesFactory.reset();
     }
 
     @Test
@@ -141,6 +152,21 @@ class MainViewTest {
     }
 
     @Test
+    void anotherImageTakesThePointerAway() throws Exception {
+        onFxThread(() -> {
+            final var window = new Window(this.folder);
+            window.open(TestImages.write(this.folder, "first.png", 300, 200));
+            final var first = window.image();
+            window.mouse(MouseEvent.MOUSE_MOVED, window.pane().getWidth() / 2, window.pane().getHeight() / 2);
+            assertNotNull(first.pointerProperty().get());
+            window.open(TestImages.write(this.folder, "second.png", 300, 200));
+            assertNull(first.pointerProperty().get());
+            assertNull(first.lensPixelProperty().get());
+            return null;
+        });
+    }
+
+    @Test
     void theMouseMovesAndZooms() throws Exception {
         onFxThread(() -> {
             final var window = new Window(this.folder);
@@ -176,9 +202,33 @@ class MainViewTest {
             window.menuItem("Original size").fire();
             assertEquals(0, slider.getValue(), 1e-9);
             assertEquals("Ctrl+1", window.menuItem("Original size").getAccelerator().getDisplayText());
-            slider.setValue(2);
-            press(window.pane(), KeyCode.DIGIT1, true);
-            assertEquals(0, slider.getValue(), 1e-9);
+            for (final var code : List.of(KeyCode.DIGIT1, KeyCode.NUMPAD1)) {
+                slider.setValue(2);
+                press(window.pane(), code, true);
+                assertEquals(0, slider.getValue(), 1e-9);
+            }
+            for (final var code : List.of(KeyCode.PLUS, KeyCode.ADD, KeyCode.EQUALS)) {
+                window.image().zoomTo(1);
+                press(window.pane(), code, true);
+                assertEquals(1.25, window.image().getViewport().zoom(), 1e-9);
+            }
+            // the plus sign of the US keyboard
+            window.pane().fireEvent(
+                    new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.EQUALS, true, true, false, false));
+            assertEquals(1.5625, window.image().getViewport().zoom(), 1e-9);
+            for (final var code : List.of(KeyCode.MINUS, KeyCode.SUBTRACT)) {
+                window.image().zoomTo(1);
+                press(window.pane(), code, true);
+                assertEquals(0.8, window.image().getViewport().zoom(), 1e-9);
+            }
+            assertEquals("Ctrl++", window.menuItem("Zoom in").getAccelerator().getDisplayText());
+            assertEquals("Ctrl+-", window.menuItem("Zoom out").getAccelerator().getDisplayText());
+            for (final var code : List.of(KeyCode.DIGIT0, KeyCode.NUMPAD0)) {
+                window.image().zoomTo(0.5);
+                press(window.pane(), code, true);
+                assertTrue(window.image().getViewport().zoom() > 1);
+            }
+            window.image().zoomTo(0.5);
             window.menuItem("Fit to window").fire();
             assertTrue(window.image().getViewport().zoom() > 1);
             return null;
@@ -237,6 +287,56 @@ class MainViewTest {
     }
 
     @Test
+    void anImpossibleAutomaticDivisorIsNotTicked() throws Exception {
+        onFxThread(() -> {
+            final var window = new Window(this.folder);
+            window.open(TestImages.write(this.folder, "image.png", 30, 20));
+            window.viewModel.getChain().addConvolution();
+            window.layout();
+            final var box = (CheckBox) window.root.lookup("#automaticBox");
+            box.fire();
+            final var fields = window.root.lookupAll(".matrix-grid > .number-field").toArray(NumberField[]::new);
+            fields[0].setText("3" + "0".repeat(38));
+            fields[1].setText("3" + "0".repeat(38));
+            box.fire();
+            assertFalse(box.isSelected());
+            assertFalse(window.viewModel.getStep().automaticDivisorProperty().get());
+            return null;
+        });
+    }
+
+    @Test
+    void theWheelChangesOnlyTheFieldWithTheFocus() throws Exception {
+        onFxThread(() -> {
+            final var window = new Window(this.folder);
+            window.open(TestImages.write(this.folder, "image.png", 30, 20));
+            window.viewModel.getChain().addConvolution();
+            window.layout();
+            // only in a window, a field can have the focus
+            final var stage = new Stage();
+            stage.setScene(window.scene);
+            stage.show();
+            stage.requestFocus();
+            final var fields = window.root.lookupAll(".matrix-grid > .number-field").toArray(NumberField[]::new);
+            fields[0].requestFocus();
+            scroll(fields[0], 40, false);
+            assertEquals("1", fields[0].getText());
+            scroll(fields[0], -40, true);
+            assertEquals("0.9", fields[0].getText());
+            scroll(fields[1], 40, false);
+            assertEquals("0", fields[1].getText());
+            stage.close();
+            return null;
+        });
+    }
+
+    private static void scroll(final Node target, final double delta, final boolean control) {
+        target.fireEvent(new ScrollEvent(ScrollEvent.SCROLL, 0, 0, 0, 0, false, control, false, false, false, false,
+                0, delta, 0, delta, ScrollEvent.HorizontalTextScrollUnits.NONE, 0,
+                ScrollEvent.VerticalTextScrollUnits.NONE, 0, 0, null));
+    }
+
+    @Test
     void pinAndOriginal() throws Exception {
         onFxThread(() -> {
             final var window = new Window(this.folder);
@@ -250,9 +350,33 @@ class MainViewTest {
             window.pane().requestFocus();
             press(window.pane(), KeyCode.SPACE, false);
             assertTrue(window.viewModel.originalVisibleProperty().get());
+            window.pane().fireEvent(
+                    new KeyEvent(KeyEvent.KEY_RELEASED, "", "", KeyCode.SPACE, false, false, false, false));
+            assertFalse(window.viewModel.originalVisibleProperty().get());
             press(window.pane(), KeyCode.ESCAPE, false);
             window.layout();
             assertFalse(window.root.lookup(".pin").isVisible());
+            return null;
+        });
+    }
+
+    @Test
+    void theOriginalDisappearsWithTheFocusOfTheWindow() throws Exception {
+        final var window = onFxThread(() -> new Window(this.folder));
+        final var stage = onFxThread(() -> {
+            final var shown = new Stage();
+            shown.setScene(window.scene);
+            shown.show();
+            shown.requestFocus();
+            return shown;
+        });
+        onFxThread(() -> {
+            assertTrue(stage.isFocused());
+            window.viewModel.originalVisibleProperty().set(true);
+            // on the headless platform, no window loses the focus, so the content moves to one without it
+            new Stage().setScene(window.scene);
+            assertFalse(window.viewModel.originalVisibleProperty().get());
+            stage.close();
             return null;
         });
     }
@@ -303,7 +427,9 @@ class MainViewTest {
             window.viewModel.getLibrary().add(BuiltInPresets.all().stream()
                     .filter(preset -> preset.name().equals("Invert")).findFirst().orElseThrow());
             final var result = window.image().outputProperty().get();
+            window.viewModel.originalVisibleProperty().set(true);
             window.menuItem("Copy result").fire();
+            window.viewModel.originalVisibleProperty().set(false);
             window.menuItem("Paste image").fire();
             window.layout();
             assertEquals("Pasted image 1", window.image().getName());
@@ -345,6 +471,54 @@ class MainViewTest {
     }
 
     @Test
+    void closingAsksAboutEachChangedImage() throws Exception {
+        final var window = onFxThread(() -> new Window(this.folder));
+        final var stage = onFxThread(() -> {
+            final var shown = new Stage();
+            shown.setScene(window.scene);
+            shown.show();
+            for (final var name : List.of("first", "second")) {
+                window.open(TestImages.write(this.folder, name + ".png", 30, 20));
+                window.image().markSaved(new SaveTarget(this.folder.resolve(name + ".bmp"), ImageFormat.BMP, 1),
+                        Chain.EMPTY);
+                window.viewModel.getChain().addGradient();
+            }
+            return shown;
+        });
+        // the image in the front comes first
+        answer(stage, "Discard");
+        assertTrue(onFxThread(stage::isShowing));
+        press(stage, "Save");
+        assertFalse(onFxThread(stage::isShowing));
+        assertTrue(Files.exists(this.folder.resolve("first.bmp")));
+        assertFalse(Files.exists(this.folder.resolve("second.bmp")));
+    }
+
+    @Test
+    void messagesAppearAlthoughTheirAreaIsHidden() throws Exception {
+        final var window = onFxThread(() -> new Window(this.folder));
+        final var stage = onFxThread(() -> {
+            final var shown = new Stage();
+            shown.setScene(window.scene);
+            shown.show();
+            final var dialogs = new Dialogs(window.root.lookup(".library"));
+            window.viewModel.libraryVisibleProperty().set(false);
+            dialogs.show(AlertType.ERROR, "title", "header", "text");
+            return shown;
+        });
+        press(stage, "OK");
+        onFxThread(() -> {
+            stage.close();
+            return null;
+        });
+    }
+
+    @Test
+    void theExtensionIsAddedToTheWholeName() {
+        assertEquals(this.folder.resolve("v1.2.png"), Dialogs.withExtension(this.folder.resolve("v1.2"), "png"));
+    }
+
+    @Test
     void changesDuringSavingAreNotLost() throws Exception {
         final var tasks = new ArrayList<Runnable>();
         final var window = onFxThread(() -> new Window(TestModels.create(this.folder, tasks::add, Runnable::run)));
@@ -372,6 +546,121 @@ class MainViewTest {
         assertTrue(onFxThread(() -> image.modifiedProperty().get()));
         answer(stage, "Discard");
         assertFalse(onFxThread(stage::isShowing));
+    }
+
+    @Test
+    void closingAChangedTabAsksFirst() throws Exception {
+        final var tasks = new ArrayList<Runnable>();
+        final var window = onFxThread(() -> new Window(TestModels.create(this.folder, tasks::add, Runnable::run)));
+        final var stage = onFxThread(() -> {
+            final var shown = new Stage();
+            shown.setScene(window.scene);
+            shown.show();
+            for (final var name : List.of("first", "second")) {
+                window.viewModel.open(SampleImage.SHAPES);
+                tasks.removeFirst().run();
+                window.image().markSaved(new SaveTarget(this.folder.resolve(name + ".png"), ImageFormat.PNG, 1),
+                        Chain.EMPTY);
+                window.viewModel.getChain().addGradient();
+            }
+            return shown;
+        });
+        final var close = onFxThread(() -> window.menuItem("Close"));
+
+        Platform.runLater(close::fire);
+        press(stage, "Cancel");
+        assertEquals(2, onFxThread(() -> window.viewModel.getImages().size()));
+        Platform.runLater(close::fire);
+        press(stage, "Save");
+        onFxThread(() -> {
+            assertEquals(2, window.viewModel.getImages().size());
+            tasks.removeFirst().run();
+            assertEquals(1, window.viewModel.getImages().size());
+            return null;
+        });
+        assertTrue(Files.exists(this.folder.resolve("second.png")));
+
+        Platform.runLater(close::fire);
+        press(stage, "Save");
+        // the image is changed and closed while it is being saved
+        onFxThread(() -> {
+            window.viewModel.getChain().addColor();
+            return null;
+        });
+        Platform.runLater(close::fire);
+        press(stage, "Discard");
+        Platform.runLater(() -> tasks.removeFirst().run());
+        onFxThread(() -> {
+            assertEquals(List.of(), window.viewModel.getImages());
+            assertNull(window.image());
+            stage.close();
+            return null;
+        });
+    }
+
+    @Test
+    void closingWaitsForTheRunningSave() throws Exception {
+        final var tasks = new ArrayList<Runnable>();
+        final var window = onFxThread(() -> new Window(TestModels.create(this.folder, tasks::add, Runnable::run)));
+        final var target = new SaveTarget(this.folder.resolve("a.png"), ImageFormat.PNG, 1);
+        final var stage = onFxThread(() -> {
+            final var shown = new Stage();
+            shown.setScene(window.scene);
+            shown.show();
+            for (var i = 0; i < 2; i++) {
+                window.viewModel.open(SampleImage.SHAPES);
+                tasks.removeFirst().run();
+                window.viewModel.getChain().addGradient();
+            }
+            window.viewModel.save(window.image(), target, _ -> { });
+            return shown;
+        });
+        // a question would keep the image
+        Platform.runLater(window.menuItem("Close")::fire);
+        onFxThread(() -> {
+            assertEquals(2, window.viewModel.getImages().size());
+            tasks.removeFirst().run();
+            assertEquals(1, window.viewModel.getImages().size());
+            window.viewModel.save(window.image(), target, _ -> { });
+            return null;
+        });
+        Platform.runLater(() -> stage.fireEvent(new WindowEvent(stage, WindowEvent.WINDOW_CLOSE_REQUEST)));
+        onFxThread(() -> {
+            assertTrue(stage.isShowing());
+            tasks.removeFirst().run();
+            assertFalse(stage.isShowing());
+            return null;
+        });
+    }
+
+    @Test
+    void filesAreFoundInUpperAndLowerCase() {
+        assertEquals(List.of("*.jpg", "*.JPG", "*.png", "*.PNG"), Dialogs.anyCasePatterns(List.of("jpg", "png")));
+    }
+
+    @Test
+    void theLensShowsTheNeighborsOfThePixel() throws Exception {
+        onFxThread(() -> {
+            final var window = new Window(this.folder);
+            window.open(TestImages.write(this.folder, "image.png", 30, 20));
+            window.viewModel.getChain().addConvolution();
+            window.mouse(MouseEvent.MOUSE_MOVED, window.pane().getWidth() / 2, window.pane().getHeight() / 2);
+            window.layout();
+            final var grid = (GridPane) window.root.lookup("#cellGrid");
+            final var cells = grid.getChildren();
+            assertTrue(grid.isVisible());
+            assertEquals(9, cells.size());
+            assertEquals(List.of(cells.get(4)),
+                    cells.stream().filter(cell -> cell.getStyleClass().contains("lens-center")).toList());
+            assertEquals(1, GridPane.getColumnIndex(cells.get(4)));
+            assertEquals(1, GridPane.getRowIndex(cells.get(4)));
+
+            window.viewModel.getChain().addColor();
+            window.layout();
+            assertFalse(grid.isVisible());
+            assertFalse(window.root.lookup("#channelBox").isVisible());
+            return null;
+        });
     }
 
     @Test
@@ -454,7 +743,6 @@ class MainViewTest {
 
     @Test
     void theViewIsRestored() throws Exception {
-        InMemoryPreferencesFactory.reset();
         onFxThread(() -> {
             final var window = new Window(this.folder);
             final var library = (Region) window.root.lookup(".library");
@@ -464,8 +752,7 @@ class MainViewTest {
             final var divider = window.root.lookup(".split-pane-divider");
             ((SplitPane) window.root.lookup("#splitPane")).setDividerPosition(0, 0.4);
             window.layout();
-            divider.fireEvent(new MouseEvent(MouseEvent.MOUSE_RELEASED, 0, 0, 0, 0, MouseButton.PRIMARY, 1, false,
-                    false, false, false, false, false, false, false, false, true, null));
+            release(divider);
             window.viewModel.laboratoryVisibleProperty().set(false);
             ((CheckMenuItem) window.menuItem("Pixel grid")).setSelected(false);
             window.viewModel.appearanceProperty().set(Appearance.DARK);
@@ -481,12 +768,26 @@ class MainViewTest {
             assertEquals(345, ((Region) next.root.lookup(".laboratory")).getWidth(), 5);
             return null;
         });
-        InMemoryPreferencesFactory.reset();
+    }
+
+    @Test
+    void theWidthIsRememberedInTheMiddleOfTheDivider() throws Exception {
+        onFxThread(() -> {
+            final var window = new Window(this.folder);
+            ((SplitPane) window.root.lookup("#splitPane")).setDividerPosition(0, 0.4);
+            release(window.root.lookup(".split-pane-divider > .horizontal-grabber"));
+            assertEquals(0.4 * WIDTH, window.viewModel.getWidth(Settings.Side.LIBRARY).orElseThrow(), 5);
+            return null;
+        });
+    }
+
+    private static void release(final Node target) {
+        target.fireEvent(new MouseEvent(MouseEvent.MOUSE_RELEASED, 0, 0, 0, 0, MouseButton.PRIMARY, 1, false,
+                false, false, false, false, false, false, false, false, true, null));
     }
 
     @Test
     void theWindowReturnsToItsPlace() throws Exception {
-        InMemoryPreferencesFactory.reset();
         final var first = onFxThread(() -> {
             final var stage = new Stage();
             WindowPlacement.install(stage, new Settings());
@@ -506,7 +807,25 @@ class MainViewTest {
             assertFalse(stage.isMaximized());
             return null;
         });
-        InMemoryPreferencesFactory.reset();
+    }
+
+    @Test
+    void aMaximizedWindowKeepsItsNormalPlace() throws Exception {
+        final var bounds = new WindowBounds(40, 30, 500, 400, true);
+        new Settings().setWindowBounds(bounds);
+        final var stage = onFxThread(() -> {
+            final var shown = new Stage();
+            WindowPlacement.install(shown, new Settings());
+            shown.show();
+            return shown;
+        });
+        onFxThread(() -> {
+            assertTrue(stage.isMaximized());
+            assertTrue(stage.getWidth() > 500);
+            stage.hide();
+            assertEquals(Optional.of(bounds), new Settings().getWindowBounds());
+            return null;
+        });
     }
 
     /// Writes pictures of the dark color scheme and the German texts.
@@ -630,7 +949,7 @@ class MainViewTest {
         });
     }
 
-    /// Writes the picture at the top of `README.md`; see `CLAUDE.md` for the command.
+    /// Writes the picture at the top of `README.md`; see there for the command.
     @Test
     @EnabledIfSystemProperty(named = "screenshot", matches = ".+")
     void writeReadmeScreenshot() throws Exception {

@@ -185,7 +185,7 @@ final class LibraryViewModel {
         }
         final var engine = EngineType.JAVA.create();
         final var thumbnails = entries.stream()
-                .map(entry -> engine.apply(entry.preset().chain(), this.reduced)).toList();
+                .map(entry -> onChecker(engine.apply(entry.preset().chain(), this.reduced))).toList();
         this.threads.userInterface().execute(() -> {
             if (source == this.thumbnailSource) {
                 for (var i = 0; i < thumbnails.size(); i++) {
@@ -197,10 +197,13 @@ final class LibraryViewModel {
 
     private static PixelImage reduce(final PixelImage image) {
         final var zoom = Math.min(1, (double) THUMBNAIL_SIZE / Math.max(image.width(), image.height()));
-        final var width = Math.max(1, (int) (zoom * image.width()));
-        final var height = Math.max(1, (int) (zoom * image.height()));
-        return PixelImage.create(width, height, pixels ->
-                ImageRenderer.render(image, new ImageSection(0, 0, zoom, width, height), false, pixels));
+        return zoom == 1 ? image : ImageRenderer.shrink(image, zoom, Math.max(1, (int) (zoom * image.width())),
+                Math.max(1, (int) (zoom * image.height())));
+    }
+
+    private static PixelImage onChecker(final PixelImage image) {
+        return PixelImage.create(image.width(), image.height(), pixels -> ImageRenderer.render(image,
+                new ImageSection(0, 0, 1, image.width(), image.height()), false, pixels));
     }
 
     /// Adds a preset to the chain of the image in the front, below the selected step.
@@ -257,7 +260,7 @@ final class LibraryViewModel {
                 try {
                     this.library.importFile(file);
                 } catch (final IOException e) {
-                    failures.add(Messages.format("library.failed", file.getFileName(), describe(e)));
+                    failures.add(Messages.format("library.failed", file.getFileName(), Messages.describe(e)));
                 }
             }
             if (!failures.isEmpty()) {
@@ -297,8 +300,9 @@ final class LibraryViewModel {
             try {
                 action.run();
                 successful = true;
-            } catch (final IOException e) {
-                report = () -> onFailure.accept(describe(e));
+            } catch (final IOException | RuntimeException e) {
+                // a name may contain characters that the file system does not know, which is no IOException
+                report = () -> onFailure.accept(Messages.describe(e));
             } finally {
                 finish(successful, report);
             }
@@ -315,12 +319,8 @@ final class LibraryViewModel {
             final var content = this.library.load();
             this.threads.userInterface().execute(() -> show(content));
         } catch (final IOException e) {
-            this.threads.userInterface().execute(() -> onFailure.accept(describe(e)));
+            this.threads.userInterface().execute(() -> onFailure.accept(Messages.describe(e)));
         }
-    }
-
-    private static String describe(final IOException exception) {
-        return exception.getMessage() == null ? exception.getClass().getSimpleName() : exception.getMessage();
     }
 
     private void show(final PresetLibrary.Content content) {

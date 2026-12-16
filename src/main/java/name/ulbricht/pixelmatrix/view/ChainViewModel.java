@@ -18,6 +18,7 @@ import name.ulbricht.pixelmatrix.matrix.Convolution;
 import name.ulbricht.pixelmatrix.matrix.Gradient;
 import name.ulbricht.pixelmatrix.matrix.Matrix;
 import name.ulbricht.pixelmatrix.matrix.Step;
+import name.ulbricht.pixelmatrix.preset.BuiltInPresets;
 
 /// The view model of the list of steps of the image in the front.
 final class ChainViewModel {
@@ -126,7 +127,7 @@ final class ChainViewModel {
 
     /// Adds a gradient with the Sobel matrices, as there is no gradient that changes nothing.
     void addGradient() {
-        add(new Chain(new Gradient(Matrix.of(-1, 0, 1, -2, 0, 2, -1, 0, 1), Matrix.of(-1, -2, -1, 0, 0, 0, 1, 2, 1))));
+        add(new Chain(BuiltInPresets.sobel()));
     }
 
     /// Adds a color step that changes nothing yet.
