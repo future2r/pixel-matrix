@@ -29,4 +29,16 @@ public record Convolution(Matrix matrix, Divisor divisor, double offset, EdgeMod
     public Convolution(final Matrix matrix) {
         this(matrix, Divisor.AUTOMATIC, 0, EdgeMode.REPEAT, 1, true);
     }
+
+    @Override
+    public Convolution withStrength(final double newStrength) {
+        return new Convolution(this.matrix, this.divisor, this.offset, this.edge,
+                newStrength, this.enabled);
+    }
+
+    @Override
+    public Convolution withEnabled(final boolean newEnabled) {
+        return new Convolution(this.matrix, this.divisor, this.offset, this.edge,
+                this.strength, newEnabled);
+    }
 }

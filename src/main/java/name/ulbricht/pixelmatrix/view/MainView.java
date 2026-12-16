@@ -20,7 +20,20 @@ public final class MainView {
     /// @throws IOException if the FXML file cannot be loaded
     public static Parent load(final MainViewModel viewModel) throws IOException {
         final var loader = new FXMLLoader(MainView.class.getResource("MainView.fxml"), Messages.getBundle());
-        loader.setControllerFactory(_ -> new MainViewController(viewModel));
+        loader.setControllerFactory(type -> createController(type, viewModel));
         return loader.load();
+    }
+
+    private static Object createController(final Class<?> type, final MainViewModel viewModel) {
+        if (type == ChainController.class) {
+            return new ChainController(viewModel.getChain());
+        }
+        if (type == StepController.class) {
+            return new StepController(viewModel.getStep());
+        }
+        if (type == LensController.class) {
+            return new LensController(viewModel.getLens());
+        }
+        return new MainViewController(viewModel);
     }
 }

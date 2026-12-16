@@ -33,3 +33,90 @@
     -fx-min-width: 3.8em;
     -fx-alignment: center-right;
 }
+
+.pin {
+    -fx-fill: transparent;
+    -fx-stroke: #ff7a00;
+    -fx-stroke-width: 2;
+    -fx-stroke-type: outside;
+}
+
+.laboratory {
+    -fx-background-color: -fx-background;
+    -fx-min-width: 19em;
+}
+
+.section {
+    -fx-spacing: 0.5em;
+    -fx-padding: 0.7em;
+    -fx-border-color: transparent transparent -fx-box-border transparent;
+}
+
+.section-header,
+.button-row,
+.value-row {
+    -fx-alignment: center-left;
+    -fx-spacing: 0.5em;
+}
+
+.section-title {
+    -fx-font-weight: bold;
+}
+
+.value-row > .label:first-child {
+    -fx-min-width: 4.5em;
+}
+
+.section .list-view {
+    -fx-pref-height: 7em;
+}
+
+.matrix-grid {
+    -fx-alignment: center;
+    -fx-hgap: 0.25em;
+    -fx-vgap: 0.25em;
+}
+
+.matrix-grid > .label {
+    -fx-opacity: 0.7;
+}
+
+.number-field {
+    -fx-pref-column-count: 4;
+    -fx-alignment: center-right;
+}
+
+.matrix-grid > .number-field {
+    -fx-padding: 0.3em 0.35em;
+    -fx-pref-width: 4.6em;
+    -fx-min-width: 2.8em;
+}
+
+.number-field:invalid {
+    -fx-control-inner-background: #ffd9d6;
+    -fx-text-fill: #8a1008;
+}
+
+.strength-label {
+    -fx-min-width: 3em;
+    -fx-alignment: center-right;
+}
+
+.lens-grid {
+    -fx-alignment: center;
+    -fx-hgap: 1;
+    -fx-vgap: 1;
+}
+
+.lens-cell {
+    -fx-font-size: 0.8em;
+    -fx-alignment: center;
+    -fx-text-alignment: center;
+    -fx-min-width: 4.2em;
+    -fx-padding: 0.15em 0;
+}
+
+.lens-center {
+    -fx-border-color: #ff7a00;
+    -fx-border-width: 2;
+}

@@ -80,7 +80,7 @@ sealed class JavaEngine extends Engine permits VectorEngine {
         }
     }
 
-    private static int finish(final float value, final int input, final float strength) {
+    static int finish(final float value, final int input, final float strength) {
         final var limited = Math.min(Math.max(value, 0f), 255f);
         return (int) (limited * strength + input * (1 - strength) + 0.5f);
     }

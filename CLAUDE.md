@@ -45,6 +45,12 @@ Features and current state: `README.md`.
   `<Name>ViewModel` with state, logic and the texts made from them; it is tested without FXML. Dialogs belong to the
   controller. `ImageViewModel` is the view model of one opened image, `ImagePane` the control that shows it.
 - Listeners on an `ObservableValue` use `subscribe`, not `addListener`; `ObservableList` listeners stay `addListener`.
+- `ChainViewModel`, `StepViewModel` and `LensViewModel` follow the image in the front. Only `ImageViewModel` holds its
+  chain; every change goes through its `ChainHistory`, so it can be undone.
+- `Calculation` reuses the input of the selected step. A running calculation is always finished, then only the newest
+  state is calculated: canceling it would freeze the image while a slider is dragged.
+- `PixelTrace` repeats the calculation of the engines for one pixel; `CalculationTest` compares them.
+- Numbers are read and written through `NumberText` only.
 - `ImageRenderer` scales the visible part of the image for the screen; JavaFX never gets the whole image.
   Positions in a `Viewport` are physical pixels of the screen.
 - User interface texts are in `i18n/messages.properties`.

@@ -30,7 +30,7 @@ class ImageFilesTest {
     @ParameterizedTest
     @ValueSource(strings = {"png", "bmp", "gif", "tiff"})
     void losslessFormats(final String format) throws IOException {
-        // not smaller: the GIF support of the JDK loses rows of images with a height of 2
+        // not smaller: the JDK misplaces rows of interlaced GIF images with a height of 2 to 4 (JDK-8395707)
         final var image = new BufferedImage(30, 20, BufferedImage.TYPE_INT_RGB);
         image.setRGB(0, 0, 0xFF0000);
         image.setRGB(29, 0, 0x00FF00);

@@ -16,20 +16,26 @@ import javafx.scene.input.MouseButton;
 import javafx.scene.input.MouseEvent;
 import javafx.scene.input.ScrollEvent;
 import javafx.scene.layout.Region;
+import javafx.scene.shape.Rectangle;
 import javafx.util.Subscription;
 
 import name.ulbricht.pixelmatrix.engine.ImageRenderer;
+import name.ulbricht.pixelmatrix.engine.PixelImage;
 
-/// Shows the visible part of an image and lets the user move and zoom it with the mouse.
+/// Shows the visible part of an image, lets the user move and zoom it with the mouse and pin a pixel with a click.
 ///
 /// Only as many pixels as the pane has on the screen are handed to JavaFX, whatever the size of the image.
 public final class ImagePane extends Region {
 
     private static final double ZOOM_PER_SCROLL_PIXEL = 1.0025;
+    private static final double MIN_PIN_SIZE = 8;
 
     private final ObjectProperty<ImageViewModel> image = new SimpleObjectProperty<>(this, "image");
+    private final ObjectProperty<PixelImage> picture = new SimpleObjectProperty<>(this, "picture");
     private final BooleanProperty gridVisible = new SimpleBooleanProperty(this, "gridVisible");
     private final ImageView screen = new ImageView();
+    /// Marks the pinned pixel.
+    private final Rectangle pin = new Rectangle();
     private PixelBuffer<IntBuffer> pixels;
     private Subscription viewportSubscription = Subscription.EMPTY;
     /// The last position of the pointer while the image is moved, or `null`.
@@ -41,9 +47,20 @@ public final class ImagePane extends Region {
         this.screen.setManaged(false);
         this.screen.setMouseTransparent(true);
         this.screen.setSmooth(false);
-        getChildren().add(this.screen);
+        this.pin.getStyleClass().add("pin");
+        this.pin.setManaged(false);
+        this.pin.setMouseTransparent(true);
+        getChildren().addAll(this.screen, this.pin);
+        // only the visible part of the marker, not over the neighbors of the pane
+        final var clip = new Rectangle();
+        clip.widthProperty().bind(widthProperty());
+        clip.heightProperty().bind(heightProperty());
+        setClip(clip);
+        setFocusTraversable(true);
 
         this.image.subscribe(this::changeImage);
+        this.image.flatMap(ImageViewModel::pinnedProperty).subscribe(_ -> requestLayout());
+        this.picture.subscribe(_ -> requestLayout());
         this.gridVisible.subscribe(this::requestLayout);
         // the window may move to a screen with another scale
         sceneProperty().flatMap(scene -> scene.windowProperty()).flatMap(window -> window.renderScaleXProperty())
@@ -54,12 +71,18 @@ public final class ImagePane extends Region {
         setOnMousePressed(this::handleMousePressed);
         setOnMouseDragged(this::handleMouseDragged);
         setOnMouseReleased(_ -> endDrag());
+        setOnMouseClicked(this::handleMouseClicked);
         setOnScroll(this::handleScroll);
     }
 
-    /// {@return the image to show, or `null`}
+    /// {@return the image to move, zoom and point at, or `null`}
     public ObjectProperty<ImageViewModel> imageProperty() {
         return this.image;
+    }
+
+    /// {@return the pixels to show: the result or the original of the image; not `null` with an image}
+    public ObjectProperty<PixelImage> pictureProperty() {
+        return this.picture;
     }
 
     /// {@return whether lines separate the pixels at a large zoom}
@@ -84,6 +107,7 @@ public final class ImagePane extends Region {
         final var shown = this.image.get();
         this.screen.setVisible(shown != null && width > 0 && height > 0);
         if (!this.screen.isVisible()) {
+            this.pin.setVisible(false);
             return;
         }
         if (shown.getViewport().width() != width || shown.getViewport().height() != height) {
@@ -97,10 +121,23 @@ public final class ImagePane extends Region {
         this.screen.setFitWidth(width / scale);
         this.screen.setFitHeight(height / scale);
         this.pixels.updateBuffer(buffer -> {
-            ImageRenderer.render(shown.getImage(), shown.getViewport().section(), this.gridVisible.get(),
+            ImageRenderer.render(this.picture.get(), shown.getViewport().section(), this.gridVisible.get(),
                     buffer.getBuffer().array());
             return null;
         });
+        layoutPin(shown.getViewport(), shown.pinnedProperty().get(), scale);
+    }
+
+    private void layoutPin(final Viewport viewport, final Pixel pixel, final double scale) {
+        this.pin.setVisible(pixel != null);
+        if (pixel != null) {
+            // at a small zoom, the frame stays large enough to be seen
+            final var size = Math.max(viewport.zoom(), MIN_PIN_SIZE);
+            this.pin.setX((viewport.screenX(pixel.x()) + (viewport.zoom() - size) / 2) / scale);
+            this.pin.setY((viewport.screenY(pixel.y()) + (viewport.zoom() - size) / 2) / scale);
+            this.pin.setWidth(size / scale);
+            this.pin.setHeight(size / scale);
+        }
     }
 
     /// The number of physical pixels per JavaFX pixel.
@@ -122,6 +159,7 @@ public final class ImagePane extends Region {
     }
 
     private void handleMousePressed(final MouseEvent event) {
+        requestFocus();
         if (event.getButton() == MouseButton.PRIMARY || event.getButton() == MouseButton.MIDDLE) {
             this.dragPosition = new Point2D(event.getX(), event.getY());
         }
@@ -135,6 +173,12 @@ public final class ImagePane extends Region {
             this.dragPosition = position;
             this.image.get().drag(distance.getX(), distance.getY());
             movePointer(event);
+        }
+    }
+
+    private void handleMouseClicked(final MouseEvent event) {
+        if (event.getButton() == MouseButton.PRIMARY && event.isStillSincePress() && this.image.get() != null) {
+            this.image.get().togglePin();
         }
     }
 

@@ -94,6 +94,20 @@ public record Viewport(int imageWidth, int imageHeight, double centerX, double c
                 ? Optional.of(new Pixel(x, y)) : Optional.empty();
     }
 
+    /// {@return the horizontal screen position of the left side of a column}
+    ///
+    /// @param column the column of the image
+    public double screenX(final int column) {
+        return (column - this.centerX) * this.zoom + this.width / 2.0;
+    }
+
+    /// {@return the vertical screen position of the upper side of a row}
+    ///
+    /// @param row the row of the image
+    public double screenY(final int row) {
+        return (row - this.centerY) * this.zoom + this.height / 2.0;
+    }
+
     /// {@return the part of the image to draw}
     public ImageSection section() {
         return new ImageSection(toImageX(0), toImageY(0), this.zoom, this.width, this.height);

@@ -35,4 +35,16 @@ public record ColorTransform(Matrix matrix, double redOffset, double greenOffset
             final double blueOffset) {
         this(matrix, redOffset, greenOffset, blueOffset, 1, true);
     }
+
+    @Override
+    public ColorTransform withStrength(final double newStrength) {
+        return new ColorTransform(this.matrix, this.redOffset, this.greenOffset, this.blueOffset,
+                newStrength, this.enabled);
+    }
+
+    @Override
+    public ColorTransform withEnabled(final boolean newEnabled) {
+        return new ColorTransform(this.matrix, this.redOffset, this.greenOffset, this.blueOffset,
+                this.strength, newEnabled);
+    }
 }

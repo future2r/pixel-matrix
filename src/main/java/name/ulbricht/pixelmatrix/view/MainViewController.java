@@ -5,27 +5,40 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.stream.Collectors;
 
+import javafx.beans.binding.BooleanExpression;
 import javafx.collections.ListChangeListener;
 import javafx.fxml.FXML;
 import javafx.scene.Node;
 import javafx.scene.Parent;
+import javafx.scene.Scene;
 import javafx.scene.control.Alert;
 import javafx.scene.control.Alert.AlertType;
+import javafx.scene.control.Button;
 import javafx.scene.control.CheckMenuItem;
 import javafx.scene.control.Label;
 import javafx.scene.control.MenuItem;
+import javafx.scene.control.RadioMenuItem;
 import javafx.scene.control.Slider;
+import javafx.scene.control.SplitPane;
 import javafx.scene.control.Tab;
 import javafx.scene.control.TabPane;
 import javafx.scene.control.Tooltip;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyCombination;
+import javafx.scene.input.KeyEvent;
 import javafx.stage.FileChooser;
 import javafx.stage.FileChooser.ExtensionFilter;
+import javafx.stage.Window;
 
 import name.ulbricht.pixelmatrix.Messages;
+import name.ulbricht.pixelmatrix.engine.EngineType;
 import name.ulbricht.pixelmatrix.image.ImageFiles;
 
 /// Binds the controls of the main window to the [MainViewModel] and forwards the commands to it.
 public final class MainViewController {
+
+    private static final KeyCombination UNDO = KeyCombination.valueOf("Shortcut+Z");
+    private static final KeyCombination REDO = KeyCombination.valueOf("Shortcut+Y");
 
     private final MainViewModel viewModel;
     /// Shared by all tabs: the content of the selected one.
@@ -40,6 +53,10 @@ public final class MainViewController {
     @FXML
     private MenuItem closeMenuItem;
     @FXML
+    private MenuItem undoMenuItem;
+    @FXML
+    private MenuItem redoMenuItem;
+    @FXML
     private MenuItem zoomInMenuItem;
     @FXML
     private MenuItem zoomOutMenuItem;
@@ -50,6 +67,22 @@ public final class MainViewController {
     @FXML
     private CheckMenuItem gridMenuItem;
     @FXML
+    private CheckMenuItem laboratoryMenuItem;
+    @FXML
+    private RadioMenuItem javaMenuItem;
+    @FXML
+    private RadioMenuItem vectorMenuItem;
+    @FXML
+    private Button undoButton;
+    @FXML
+    private Button redoButton;
+    @FXML
+    private Button originalButton;
+    @FXML
+    private SplitPane splitPane;
+    @FXML
+    private Node laboratoryPane;
+    @FXML
     private Label sizeLabel;
     @FXML
     private Label positionLabel;
@@ -57,6 +90,8 @@ public final class MainViewController {
     private Label colorLabel;
     @FXML
     private Label loadingLabel;
+    @FXML
+    private Label timeLabel;
     @FXML
     private Node zoomBox;
     @FXML
@@ -75,12 +110,16 @@ public final class MainViewController {
     private void initialize() {
         initializeTabs();
         initializeMenu();
+        initializeEngines();
+        initializeLaboratory();
         initializeStatusBar();
+        initializeKeys();
     }
 
     private void initializeTabs() {
         final var selected = this.viewModel.selectedProperty();
         this.imagePane.imageProperty().bind(selected);
+        this.imagePane.pictureProperty().bind(this.viewModel.picture());
         this.imagePane.gridVisibleProperty().bind(this.viewModel.gridVisibleProperty());
         this.viewModel.getImages().addListener((ListChangeListener<ImageViewModel>) change -> {
             while (change.next()) {
@@ -129,11 +168,77 @@ public final class MainViewController {
         this.gridMenuItem.selectedProperty().bindBidirectional(this.viewModel.gridVisibleProperty());
     }
 
+    private void initializeEngines() {
+        final var type = this.viewModel.engineTypeProperty();
+        this.vectorMenuItem.setDisable(!EngineType.VECTOR.isAvailable());
+        this.javaMenuItem.setUserData(EngineType.JAVA);
+        this.vectorMenuItem.setUserData(EngineType.VECTOR);
+        List.of(this.javaMenuItem, this.vectorMenuItem).forEach(item -> {
+            type.subscribe(selected -> item.setSelected(item.getUserData() == selected));
+            item.setOnAction(_ -> type.set((EngineType) item.getUserData()));
+        });
+    }
+
+    private void initializeLaboratory() {
+        final var visible = this.viewModel.laboratoryVisibleProperty();
+        this.laboratoryMenuItem.selectedProperty().bindBidirectional(visible);
+        visible.subscribe(shown -> {
+            final var items = this.splitPane.getItems();
+            if (!shown) {
+                items.remove(this.laboratoryPane);
+            } else if (!items.contains(this.laboratoryPane)) {
+                items.add(this.laboratoryPane);
+            }
+        });
+        final var canUndo = BooleanExpression.booleanExpression(this.viewModel.canUndo());
+        this.undoMenuItem.disableProperty().bind(canUndo.not());
+        this.undoButton.disableProperty().bind(canUndo.not());
+        final var canRedo = BooleanExpression.booleanExpression(this.viewModel.canRedo());
+        this.redoMenuItem.disableProperty().bind(canRedo.not());
+        this.redoButton.disableProperty().bind(canRedo.not());
+        this.originalButton.armedProperty().subscribe(this.viewModel.originalVisibleProperty()::set);
+    }
+
+    private void initializeKeys() {
+        this.rootPane.addEventFilter(KeyEvent.KEY_PRESSED, this::handleKeyPressed);
+        this.rootPane.addEventFilter(KeyEvent.KEY_RELEASED, event -> {
+            if (event.getCode() == KeyCode.SPACE) {
+                this.viewModel.originalVisibleProperty().set(false);
+            }
+        });
+        // another window may get the release of the key
+        this.rootPane.sceneProperty().flatMap(Scene::windowProperty).flatMap(Window::focusedProperty)
+                .subscribe(_ -> this.viewModel.originalVisibleProperty().set(false));
+    }
+
+    private void handleKeyPressed(final KeyEvent event) {
+        if (UNDO.match(event)) {
+            // text fields would undo only their own text
+            this.viewModel.undo();
+            event.consume();
+        } else if (REDO.match(event)) {
+            this.viewModel.redo();
+            event.consume();
+        } else if (event.getCode() == KeyCode.ESCAPE) {
+            this.viewModel.releasePin();
+        } else if (event.getCode() == KeyCode.SPACE && !isSpaceUsed()) {
+            this.viewModel.originalVisibleProperty().set(true);
+            event.consume();
+        }
+    }
+
+    /// Whether the control with the focus needs the space bar itself, such as text fields and buttons.
+    private boolean isSpaceUsed() {
+        final var owner = this.rootPane.getScene().getFocusOwner();
+        return owner != null && owner != this.imagePane && owner != this.tabPane;
+    }
+
     private void initializeStatusBar() {
         this.sizeLabel.textProperty().bind(this.viewModel.sizeText());
         this.positionLabel.textProperty().bind(this.viewModel.positionText());
         this.colorLabel.textProperty().bind(this.viewModel.colorText());
         this.loadingLabel.textProperty().bind(this.viewModel.loadingText());
+        this.timeLabel.textProperty().bind(this.viewModel.timeText());
         this.zoomLabel.textProperty().bind(this.viewModel.zoomText());
         this.zoomBox.visibleProperty().bind(this.viewModel.selectedProperty().isNotNull());
         this.zoomSlider.setMin(MainViewModel.MIN_ZOOM_LEVEL);
@@ -172,6 +277,16 @@ public final class MainViewController {
         this.viewModel.closeSelected();
     }
 
+
+    @FXML
+    private void handleUndo() {
+        this.viewModel.undo();
+    }
+
+    @FXML
+    private void handleRedo() {
+        this.viewModel.redo();
+    }
     @FXML
     private void handleExit() {
         this.rootPane.getScene().getWindow().hide();

@@ -2,6 +2,7 @@ package name.ulbricht.pixelmatrix.view;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.awt.image.BufferedImage;
@@ -17,18 +18,25 @@ import java.util.concurrent.TimeUnit;
 import javax.imageio.ImageIO;
 
 import javafx.application.Platform;
+import javafx.css.PseudoClass;
 import javafx.event.EventType;
+import javafx.scene.Node;
 import javafx.scene.Parent;
 import javafx.scene.Scene;
 import javafx.scene.control.Label;
+import javafx.scene.control.ListView;
 import javafx.scene.control.MenuBar;
 import javafx.scene.control.MenuItem;
 import javafx.scene.control.Slider;
+import javafx.scene.control.SplitPane;
 import javafx.scene.control.TabPane;
 import javafx.scene.image.WritableImage;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyEvent;
 import javafx.scene.input.MouseButton;
 import javafx.scene.input.MouseEvent;
 import javafx.scene.input.ScrollEvent;
+import javafx.stage.Stage;
 
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -161,23 +169,140 @@ class MainViewTest {
         });
     }
 
+    @Test
+    void theListFollowsTheChain() throws Exception {
+        onFxThread(() -> {
+            final var window = new Window();
+            window.open(TestImages.write(this.folder, "image.png", 30, 20));
+            final var chain = window.viewModel.getChain();
+            final var selection = ((ListView<?>) window.root.lookup("#stepList")).getSelectionModel();
+            chain.addConvolution();
+            chain.addGradient();
+            chain.addColor();
+            window.layout();
+            assertEquals(2, selection.getSelectedIndex());
+            chain.remove();
+            assertEquals(1, selection.getSelectedIndex());
+            assertEquals(1, window.image().getChain().selected());
+            selection.select(0);
+            assertEquals(0, window.image().getChain().selected());
+            chain.moveDown();
+            assertEquals(1, selection.getSelectedIndex());
+            window.viewModel.undo();
+            assertEquals(0, selection.getSelectedIndex());
+            return null;
+        });
+    }
+
+    @Test
+    void keysInAMatrixField() throws Exception {
+        onFxThread(() -> {
+            final var window = new Window();
+            window.open(TestImages.write(this.folder, "image.png", 30, 20));
+            window.viewModel.getChain().addConvolution();
+            window.layout();
+            final var fields = window.root.lookupAll(".matrix-grid > .number-field").toArray(NumberField[]::new);
+            assertEquals(9, fields.length);
+            fields[0].requestFocus();
+            press(fields[0], KeyCode.DOWN, false);
+            assertSame(fields[3], window.scene.getFocusOwner());
+            fields[3].setText("12");
+            fields[3].end();
+            press(fields[3], KeyCode.RIGHT, false);
+            assertSame(fields[4], window.scene.getFocusOwner());
+            fields[4].setText("x");
+            assertTrue(fields[4].getPseudoClassStates().contains(PseudoClass.getPseudoClass("invalid")));
+            press(fields[4], KeyCode.Z, true);
+            assertEquals("0", fields[3].getText());
+            press(fields[4], KeyCode.SPACE, false);
+            assertFalse(window.viewModel.originalVisibleProperty().get());
+            return null;
+        });
+    }
+
+    @Test
+    void pinAndOriginal() throws Exception {
+        onFxThread(() -> {
+            final var window = new Window();
+            window.open(TestImages.write(this.folder, "image.png", 30, 20));
+            final var x = window.pane().getWidth() / 2;
+            final var y = window.pane().getHeight() / 2;
+            window.mouse(MouseEvent.MOUSE_MOVED, x, y);
+            window.mouse(MouseEvent.MOUSE_CLICKED, x, y);
+            window.layout();
+            assertTrue(window.root.lookup(".pin").isVisible());
+            window.pane().requestFocus();
+            press(window.pane(), KeyCode.SPACE, false);
+            assertTrue(window.viewModel.originalVisibleProperty().get());
+            press(window.pane(), KeyCode.ESCAPE, false);
+            window.layout();
+            assertFalse(window.root.lookup(".pin").isVisible());
+            return null;
+        });
+    }
+
+    @Test
+    void theLaboratoryCanBeHidden() throws Exception {
+        onFxThread(() -> {
+            final var window = new Window();
+            final var items = ((SplitPane) window.root.lookup("#splitPane")).getItems();
+            window.viewModel.laboratoryVisibleProperty().set(false);
+            assertEquals(1, items.size());
+            window.viewModel.laboratoryVisibleProperty().set(true);
+            assertEquals(2, items.size());
+            return null;
+        });
+    }
+
+    private static void press(final Node target, final KeyCode code, final boolean shortcut) {
+        target.fireEvent(new KeyEvent(KeyEvent.KEY_PRESSED, "", "", code, false, shortcut, false, false));
+    }
+
     /// Writes pictures of the main window for a look at it; see `CLAUDE.md` for the command.
     @Test
     @EnabledIfSystemProperty(named = "shots", matches = ".+")
     void writeScreenshots() throws Exception {
         final var target = Files.createDirectories(Path.of(System.getProperty("shots")));
-        onFxThread(() -> {
-            final var window = new Window();
-            window.save(target.resolve("empty.png"));
-            window.open(TestImages.write(this.folder, "small.png", 300, 200),
-                    TestImages.write(this.folder, "landscape.png", 6000, 4000));
+        final var window = onFxThread(Window::new);
+        final var chain = window.viewModel.getChain();
+        final var step = window.viewModel.getStep();
+        // only a stage makes JavaFX draw regularly; on the headless platform, it does not appear on the screen
+        final var stage = onFxThread(() -> {
+            final var shown = new Stage();
+            shown.setScene(window.scene);
+            shown.show();
+            return shown;
+        });
+        window.save(target.resolve("empty.png"), () -> { });
+        final var small = TestImages.write(this.folder, "small.png", 300, 200);
+        final var large = TestImages.write(this.folder, "landscape.png", 6000, 4000);
+        window.save(target.resolve("fitted.png"), () -> {
+            window.open(small, large);
             window.mouse(MouseEvent.MOUSE_MOVED, 500, 300);
-            window.save(target.resolve("fitted.png"));
+        });
+        window.save(target.resolve("gradient.png"), () -> {
             window.viewModel.selectedProperty().set(window.viewModel.getImages().getFirst());
             window.image().zoomTo(20);
             window.layout();
             window.mouse(MouseEvent.MOUSE_MOVED, 500, 300);
-            window.save(target.resolve("grid.png"));
+            window.image().togglePin();
+            chain.addColor();
+            chain.addGradient();
+        });
+        window.save(target.resolve("convolution7.png"), () -> {
+            chain.addConvolution();
+            step.sizeProperty().set(7);
+            step.fieldsProperty().get().inputs().get(3).textProperty().set("-0.125");
+            step.fieldsProperty().get().inputs().get(4).textProperty().set("1/9");
+            step.fieldsProperty().get().inputs().get(5).textProperty().set("1,5");
+        });
+        window.save(target.resolve("convolution3.png"), () -> {
+            step.sizeProperty().set(3);
+            step.strengthProperty().set(0.6);
+        });
+        window.save(target.resolve("color.png"), () -> chain.select(0));
+        onFxThread(() -> {
+            stage.close();
             return null;
         });
     }
@@ -197,7 +322,7 @@ class MainViewTest {
     /// The content of the main window in a scene without a stage; files are read at once.
     private static final class Window {
 
-        private final MainViewModel viewModel = new MainViewModel(Runnable::run, Runnable::run);
+        private final MainViewModel viewModel = new MainViewModel(Runnable::run, Runnable::run, Runnable::run);
         private final Parent root;
         private final Scene scene;
 
@@ -254,9 +379,14 @@ class MainViewTest {
                     ScrollEvent.VerticalTextScrollUnits.NONE, 0, 0, null));
         }
 
-        void save(final Path file) throws IOException {
-            layout();
-            final var picture = this.scene.snapshot(new WritableImage(WIDTH, HEIGHT));
+        /// Changes the window, lets JavaFX draw it and writes a picture.
+        void save(final Path file, final Runnable change) throws Exception {
+            onFxThread(() -> {
+                change.run();
+                return null;
+            });
+            Thread.sleep(300);
+            final var picture = onFxThread(() -> this.scene.snapshot(new WritableImage(WIDTH, HEIGHT)));
             final var image = new BufferedImage(WIDTH, HEIGHT, BufferedImage.TYPE_INT_RGB);
             for (var y = 0; y < HEIGHT; y++) {
                 for (var x = 0; x < WIDTH; x++) {

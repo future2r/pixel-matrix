@@ -32,4 +32,16 @@ public record Gradient(Matrix horizontal, Matrix vertical, double divisor, EdgeM
     public Gradient(final Matrix horizontal, final Matrix vertical) {
         this(horizontal, vertical, 1, EdgeMode.REPEAT, 1, true);
     }
+
+    @Override
+    public Gradient withStrength(final double newStrength) {
+        return new Gradient(this.horizontal, this.vertical, this.divisor, this.edge,
+                newStrength, this.enabled);
+    }
+
+    @Override
+    public Gradient withEnabled(final boolean newEnabled) {
+        return new Gradient(this.horizontal, this.vertical, this.divisor, this.edge,
+                this.strength, newEnabled);
+    }
 }

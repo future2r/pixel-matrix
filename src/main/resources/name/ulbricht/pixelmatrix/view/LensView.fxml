@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import javafx.scene.control.ComboBox?>
+<?import javafx.scene.control.Label?>
+<?import javafx.scene.layout.GridPane?>
+<?import javafx.scene.layout.HBox?>
+<?import javafx.scene.layout.Region?>
+<?import javafx.scene.layout.VBox?>
+
+<VBox xmlns="http://javafx.com/javafx/27" xmlns:fx="http://javafx.com/fxml/1"
+    fx:controller="name.ulbricht.pixelmatrix.view.LensController" styleClass="section">
+    <HBox styleClass="section-header">
+        <Label text="%lens.title" styleClass="section-title" />
+        <Region HBox.hgrow="ALWAYS" />
+        <ComboBox fx:id="channelBox" />
+    </HBox>
+    <Label fx:id="titleLabel" wrapText="true" />
+    <GridPane fx:id="cellGrid" styleClass="lens-grid" />
+    <Label fx:id="calculationLabel" styleClass="lens-calculation" wrapText="true" />
+</VBox>

@@ -25,7 +25,7 @@ class MainViewModelTest {
     private Path folder;
     private final List<OpenFailure> failures = new ArrayList<>();
     private final List<Runnable> background = new ArrayList<>();
-    private final MainViewModel viewModel = new MainViewModel(this.background::add, Runnable::run);
+    private final MainViewModel viewModel = new MainViewModel(this.background::add, Runnable::run, Runnable::run);
     private Path first;
     private Path second;
     private Path third;
