@@ -29,7 +29,7 @@ import name.ulbricht.pixelmatrix.view.StepViewModel.Kind;
 /// The chain, the editor and the lens together, without their views.
 class LaboratoryTest {
 
-    private final Locale defaultLocale = Locale.getDefault();
+    private final Locale defaultLocale = Locale.getDefault(Locale.Category.FORMAT);
     private final List<Runnable> calculations = new ArrayList<>();
     @TempDir
     private Path folder;
@@ -41,7 +41,7 @@ class LaboratoryTest {
 
     @BeforeEach
     void openImages() throws IOException {
-        Locale.setDefault(Locale.GERMANY);
+        Locale.setDefault(Locale.Category.FORMAT, Locale.GERMANY);
         this.viewModel = TestModels.create(this.folder, Runnable::run, this.calculations::add);
         this.chain = this.viewModel.getChain();
         this.step = this.viewModel.getStep();
@@ -57,7 +57,7 @@ class LaboratoryTest {
 
     @AfterEach
     void restoreLocale() {
-        Locale.setDefault(this.defaultLocale);
+        Locale.setDefault(Locale.Category.FORMAT, this.defaultLocale);
     }
 
     @Test

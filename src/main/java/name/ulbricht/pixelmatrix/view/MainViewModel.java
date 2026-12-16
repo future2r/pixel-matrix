@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
+import java.util.OptionalDouble;
 import java.util.function.Consumer;
 
 import javafx.beans.binding.Bindings;
@@ -35,7 +36,9 @@ import name.ulbricht.pixelmatrix.image.SampleImage;
 import name.ulbricht.pixelmatrix.matrix.Chain;
 import name.ulbricht.pixelmatrix.matrix.Step;
 import name.ulbricht.pixelmatrix.preset.PresetLibrary;
+import name.ulbricht.pixelmatrix.settings.Appearance;
 import name.ulbricht.pixelmatrix.settings.Settings;
+import name.ulbricht.pixelmatrix.settings.Settings.Side;
 
 /// The state of the main window: the opened images and the settings of their view.
 ///
@@ -70,14 +73,17 @@ public final class MainViewModel {
     private final ObservableList<Path> readOnlyRecentFiles =
             FXCollections.unmodifiableObservableList(this.recentFiles);
     private final BooleanProperty libraryVisible = new SimpleBooleanProperty(this, "libraryVisible", true);
+    private final ObjectProperty<Appearance> appearance = new SimpleObjectProperty<>(this, "appearance");
     private final IntegerProperty saving = new SimpleIntegerProperty(this, "saving");
     /// What waits for the end of saving, or `null`.
     private Runnable afterSaving;
     private int pastedImages;
 
-    /// Creates a view model with the settings and presets of the user.
-    public MainViewModel() {
-        this(Threads.create(), new Settings(), new PresetLibrary(PresetLibrary.defaultFolder()));
+    /// Creates a view model with the presets of the user.
+    ///
+    /// @param settings the stored settings
+    public MainViewModel(final Settings settings) {
+        this(Threads.create(), settings, new PresetLibrary(PresetLibrary.defaultFolder()));
     }
 
     /// Creates a view model.
@@ -91,10 +97,46 @@ public final class MainViewModel {
         this.recentFiles.setAll(settings.getRecentFiles());
         this.calculator = new Calculator(threads.calculation(), threads.userInterface());
         this.library = new LibraryViewModel(this.selected, this.chain, presets, threads);
+        restoreView();
         this.calculator.engineTypeProperty().subscribe(_ -> this.images.forEach(ImageViewModel::calculate));
         this.selected.flatMap(ImageViewModel::viewportProperty)
                 .subscribe(viewport -> this.zoomLevel.set(viewport == null ? 0 : toLevel(viewport.zoom())));
         this.zoomLevel.subscribe(level -> changeZoom(level.doubleValue()));
+    }
+
+    /// Takes over the stored state of the view and stores every change of it.
+    private void restoreView() {
+        this.gridVisible.set(this.settings.isGridVisible());
+        this.libraryVisible.set(this.settings.isVisible(Side.LIBRARY));
+        this.laboratoryVisible.set(this.settings.isVisible(Side.LABORATORY));
+        this.appearance.set(this.settings.getAppearance());
+        engineTypeProperty().set(this.settings.getEngineType());
+
+        this.gridVisible.subscribe((_, visible) -> this.settings.setGridVisible(visible));
+        this.libraryVisible.subscribe((_, visible) -> this.settings.setVisible(Side.LIBRARY, visible));
+        this.laboratoryVisible.subscribe((_, visible) -> this.settings.setVisible(Side.LABORATORY, visible));
+        this.appearance.subscribe((_, selection) -> this.settings.setAppearance(selection));
+        engineTypeProperty().subscribe((_, type) -> this.settings.setEngineType(type));
+    }
+
+    /// {@return the color scheme}
+    public ObjectProperty<Appearance> appearanceProperty() {
+        return this.appearance;
+    }
+
+    /// {@return the last width of an area at the side of the window, or empty}
+    ///
+    /// @param side the area
+    public OptionalDouble getWidth(final Side side) {
+        return this.settings.getWidth(side);
+    }
+
+    /// Remembers the width of an area at the side of the window.
+    ///
+    /// @param side  the area
+    /// @param width the width
+    public void setWidth(final Side side, final double width) {
+        this.settings.setWidth(side, width);
     }
 
     /// {@return the opened images in the order of their tabs, unmodifiable}

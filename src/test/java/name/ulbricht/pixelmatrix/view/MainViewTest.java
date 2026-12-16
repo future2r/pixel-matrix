@@ -2,6 +2,7 @@ package name.ulbricht.pixelmatrix.view;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -18,6 +19,7 @@ import java.util.concurrent.TimeUnit;
 
 import javax.imageio.ImageIO;
 
+import javafx.application.ColorScheme;
 import javafx.application.Platform;
 import javafx.css.PseudoClass;
 import javafx.event.EventType;
@@ -26,6 +28,7 @@ import javafx.scene.Parent;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.ButtonType;
+import javafx.scene.control.CheckMenuItem;
 import javafx.scene.control.DialogPane;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListView;
@@ -42,10 +45,10 @@ import javafx.scene.input.KeyEvent;
 import javafx.scene.input.MouseButton;
 import javafx.scene.input.MouseEvent;
 import javafx.scene.input.ScrollEvent;
+import javafx.scene.layout.Region;
 import javafx.stage.Stage;
 import javafx.stage.WindowEvent;
 
-import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
@@ -55,6 +58,9 @@ import name.ulbricht.pixelmatrix.image.ImageFiles;
 import name.ulbricht.pixelmatrix.image.ImageFormat;
 import name.ulbricht.pixelmatrix.image.SampleImage;
 import name.ulbricht.pixelmatrix.preset.BuiltInPresets;
+import name.ulbricht.pixelmatrix.settings.Appearance;
+import name.ulbricht.pixelmatrix.settings.InMemoryPreferencesFactory;
+import name.ulbricht.pixelmatrix.settings.Settings;
 
 /// Operates the content of the main window. JavaFX runs on its headless platform (`test.jvm.options` in the
 /// POM), so the tests need no display and open no window.
@@ -63,24 +69,15 @@ class MainViewTest {
     private static final int WIDTH = 1280;
     private static final int HEIGHT = 720;
 
-    private static Locale defaultLocale;
-
     @TempDir
     private Path folder;
 
     @BeforeAll
     static void startToolkit() throws Exception {
-        defaultLocale = Locale.getDefault();
-        Locale.setDefault(Locale.US);
         final var started = new CompletableFuture<Void>();
         Platform.setImplicitExit(false);
         Platform.startup(() -> started.complete(null));
         started.get(30, TimeUnit.SECONDS);
-    }
-
-    @AfterAll
-    static void restoreLocale() {
-        Locale.setDefault(defaultLocale);
     }
 
     @Test
@@ -174,6 +171,10 @@ class MainViewTest {
             window.menuItem("Zoom in").fire();
             assertEquals(3, slider.getValue(), 1e-9);
             window.menuItem("Original size").fire();
+            assertEquals(0, slider.getValue(), 1e-9);
+            assertEquals("Ctrl+1", window.menuItem("Original size").getAccelerator().getDisplayText());
+            slider.setValue(2);
+            press(window.pane(), KeyCode.DIGIT1, true);
             assertEquals(0, slider.getValue(), 1e-9);
             window.menuItem("Fit to window").fire();
             assertTrue(window.image().getViewport().zoom() > 1);
@@ -352,6 +353,111 @@ class MainViewTest {
             ((Button) pane.lookupButton(type)).fire();
             return null;
         });
+    }
+
+    @Test
+    void theViewIsRestored() throws Exception {
+        InMemoryPreferencesFactory.reset();
+        onFxThread(() -> {
+            final var window = new Window(this.folder);
+            final var library = (Region) window.root.lookup(".library");
+            final var laboratory = (Region) window.root.lookup(".laboratory");
+            assertEquals(280, library.getWidth(), 5);
+            assertEquals(345, laboratory.getWidth(), 5);
+            final var divider = window.root.lookup(".split-pane-divider");
+            ((SplitPane) window.root.lookup("#splitPane")).setDividerPosition(0, 0.4);
+            window.layout();
+            divider.fireEvent(new MouseEvent(MouseEvent.MOUSE_RELEASED, 0, 0, 0, 0, MouseButton.PRIMARY, 1, false,
+                    false, false, false, false, false, false, false, false, true, null));
+            window.viewModel.laboratoryVisibleProperty().set(false);
+            ((CheckMenuItem) window.menuItem("Pixel grid")).setSelected(false);
+            window.viewModel.appearanceProperty().set(Appearance.DARK);
+
+            final var next = new Window(this.folder);
+            assertEquals(library.getWidth(), ((Region) next.root.lookup(".library")).getWidth(), 5);
+            assertTrue(library.getWidth() > 450);
+            assertNull(next.root.lookup(".laboratory"));
+            assertFalse(next.viewModel.gridVisibleProperty().get());
+            assertEquals(ColorScheme.DARK, next.scene.getPreferences().getColorScheme());
+            next.viewModel.laboratoryVisibleProperty().set(true);
+            next.layout();
+            assertEquals(345, ((Region) next.root.lookup(".laboratory")).getWidth(), 5);
+            return null;
+        });
+        InMemoryPreferencesFactory.reset();
+    }
+
+    @Test
+    void theWindowReturnsToItsPlace() throws Exception {
+        InMemoryPreferencesFactory.reset();
+        final var first = onFxThread(() -> {
+            final var stage = new Stage();
+            WindowPlacement.install(stage, new Settings());
+            stage.show();
+            stage.setX(40);
+            stage.setY(30);
+            stage.setWidth(500);
+            stage.setHeight(400);
+            return stage;
+        });
+        onFxThread(() -> {
+            first.hide();
+            final var stage = new Stage();
+            WindowPlacement.install(stage, new Settings());
+            assertEquals(List.of(40.0, 30.0, 500.0, 400.0),
+                    List.of(stage.getX(), stage.getY(), stage.getWidth(), stage.getHeight()));
+            assertFalse(stage.isMaximized());
+            return null;
+        });
+        InMemoryPreferencesFactory.reset();
+    }
+
+    /// Writes pictures of the dark color scheme and the German texts.
+    @Test
+    @EnabledIfSystemProperty(named = "shots", matches = ".+")
+    void writeDarkGermanScreenshots() throws Exception {
+        final var target = Files.createDirectories(Path.of(System.getProperty("shots")));
+        final var before = Locale.getDefault();
+        Locale.setDefault(Locale.GERMANY);
+        try {
+            final var window = onFxThread(() -> new Window(this.folder));
+            final var stage = onFxThread(() -> {
+                window.viewModel.appearanceProperty().set(Appearance.DARK);
+                final var shown = new Stage();
+                shown.setScene(window.scene);
+                shown.show();
+                return shown;
+            });
+            window.save(target.resolve("dark-empty.png"), () -> { });
+            window.save(target.resolve("dark-step.png"), () -> {
+                window.viewModel.open(SampleImage.LANDSCAPE);
+                window.viewModel.getChain().addColor();
+                window.viewModel.getChain().addConvolution();
+                window.viewModel.getStep().fieldsProperty().get().inputs().getFirst().textProperty().set("x");
+                window.layout();
+                window.mouse(MouseEvent.MOUSE_MOVED, 300, 300);
+            });
+            window.save(target.resolve("dark-gradient.png"), () -> window.viewModel.getChain().addGradient());
+            final var dialogs = new Dialogs(window.root);
+            saveDialog(target.resolve("dark-dialog.png"), () -> dialogs.askUnsaved("bild.png"));
+            onFxThread(() -> {
+                ((MenuBar) window.root.lookup("#menuBar")).getMenus().get(2).show();
+                return null;
+            });
+            Thread.sleep(300);
+            final var menu = onFxThread(() -> {
+                final var popup = javafx.stage.Window.getWindows().stream().filter(other -> other != stage)
+                        .findFirst().orElseThrow();
+                return popup.getScene().snapshot(null);
+            });
+            ImageFiles.write(ImageExchange.fromFx(menu), target.resolve("dark-menu.png"), ImageFormat.PNG, 1);
+            onFxThread(() -> {
+                stage.close();
+                return null;
+            });
+        } finally {
+            Locale.setDefault(before);
+        }
     }
 
     private static void press(final Node target, final KeyCode code, final boolean shortcut) {

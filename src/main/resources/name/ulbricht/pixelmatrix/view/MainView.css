@@ -4,6 +4,9 @@
 }
 
 .empty-label {
+    -fx-wrap-text: true;
+    -fx-text-alignment: center;
+    -fx-padding: 1em;
     -fx-font-size: 1.2em;
     -fx-opacity: 0.7;
 }
@@ -144,4 +147,29 @@
 .step-cell:drop-target {
     -fx-border-color: #ff7a00 transparent transparent transparent;
     -fx-border-width: 2 0 0 0;
+}
+
+@media (prefers-color-scheme: dark) {
+    .root {
+        -fx-base: #3b3b3b;
+        -fx-background: #2a2a2a;
+        -fx-control-inner-background: #1f1f1f;
+        -fx-control-inner-background-alt: #252525;
+        -fx-accent: #2f6fbf;
+        -fx-default-button: #2f6fbf;
+        -fx-focus-color: #5c9be0;
+        -fx-faint-focus-color: #5c9be022;
+        -fx-selection-bar-non-focused: #4a4a4a;
+        -fx-box-border: #505050;
+    }
+
+    /* Modena darkens the prompt, which is right for a light background only. */
+    .text-input {
+        -fx-prompt-text-fill: #929292;
+    }
+
+    .number-field:invalid {
+        -fx-control-inner-background: #5a2320;
+        -fx-text-fill: #ffc9c4;
+    }
 }

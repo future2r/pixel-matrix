@@ -57,7 +57,11 @@ Features and current state: `README.md`.
 - Thumbnails apply the presets to a reduced copy of the original (`LibraryViewModel`), not to the result of the chain.
 - `ImageRenderer` scales the visible part of the image for the screen; JavaFX never gets the whole image.
   Positions in a `Viewport` are physical pixels of the screen.
-- User interface texts are in `i18n/messages.properties`.
+- User interface texts are in `i18n/messages.properties` (English) and `messages_de.properties`; `MessagesTest` compares
+  them. The tests run in English (`test.jvm.options`).
+- Colors for the dark scheme are in the media query at the end of `MainView.css`. The gray around the image is the same
+  in both schemes.
+- `MainViewModel` stores every change of the view at once; only `WindowPlacement` waits until the window is closed.
 - Look at the user interface without opening a window: `mvnw test -Dtest=MainViewTest -Dshots=<directory>`.
 - Measure the speed with 24 megapixels: `mvnw test -Dtest=EngineBenchmark -Dbenchmark=true`. The target is
   under 150 ms for a chain of three steps.

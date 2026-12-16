@@ -3,10 +3,13 @@ package name.ulbricht.pixelmatrix.view;
 import java.io.File;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
 
+import javafx.application.ColorScheme;
 import javafx.beans.binding.BooleanExpression;
+import javafx.beans.property.ObjectProperty;
 import javafx.collections.ListChangeListener;
 import javafx.fxml.FXML;
 import javafx.scene.Node;
@@ -30,6 +33,7 @@ import javafx.scene.input.DragEvent;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyCombination;
 import javafx.scene.input.KeyEvent;
+import javafx.scene.input.MouseEvent;
 import javafx.scene.input.TransferMode;
 import javafx.stage.FileChooser.ExtensionFilter;
 import javafx.stage.Window;
@@ -38,12 +42,16 @@ import name.ulbricht.pixelmatrix.Messages;
 import name.ulbricht.pixelmatrix.engine.EngineType;
 import name.ulbricht.pixelmatrix.image.ImageFiles;
 import name.ulbricht.pixelmatrix.image.SampleImage;
+import name.ulbricht.pixelmatrix.settings.Appearance;
+import name.ulbricht.pixelmatrix.settings.Settings.Side;
 
 /// Binds the controls of the main window to the [MainViewModel] and forwards the commands to it.
 public final class MainViewController {
 
     private static final KeyCombination UNDO = KeyCombination.valueOf("Shortcut+Z");
     private static final KeyCombination REDO = KeyCombination.valueOf("Shortcut+Y");
+    private static final double DEFAULT_LIBRARY_WIDTH = 280;
+    private static final double DEFAULT_LABORATORY_WIDTH = 345;
 
     private final MainViewModel viewModel;
     /// Shared by all tabs: the content of the selected one.
@@ -90,6 +98,12 @@ public final class MainViewController {
     @FXML
     private RadioMenuItem vectorMenuItem;
     @FXML
+    private RadioMenuItem systemMenuItem;
+    @FXML
+    private RadioMenuItem lightMenuItem;
+    @FXML
+    private RadioMenuItem darkMenuItem;
+    @FXML
     private Button saveButton;
     @FXML
     private Button undoButton;
@@ -134,6 +148,7 @@ public final class MainViewController {
         initializeMenu();
         initializeFiles();
         initializeEngines();
+        initializeAppearance();
         initializeLaboratory();
         initializeStatusBar();
         initializeKeys();
@@ -192,18 +207,39 @@ public final class MainViewController {
         List.of(this.saveMenuItem, this.saveAsMenuItem, this.copyMenuItem, this.closeMenuItem,
                 this.zoomInMenuItem, this.zoomOutMenuItem, this.fitMenuItem,
                 this.originalSizeMenuItem).forEach(item -> item.disableProperty().bind(nothingOpen));
+        this.fitMenuItem.setAccelerator(new DigitCombination(KeyCode.DIGIT0));
+        this.originalSizeMenuItem.setAccelerator(new DigitCombination(KeyCode.DIGIT1));
         this.saveButton.disableProperty().bind(nothingOpen);
         this.gridMenuItem.selectedProperty().bindBidirectional(this.viewModel.gridVisibleProperty());
     }
 
     private void initializeEngines() {
-        final var type = this.viewModel.engineTypeProperty();
         this.vectorMenuItem.setDisable(!EngineType.VECTOR.isAvailable());
-        this.javaMenuItem.setUserData(EngineType.JAVA);
-        this.vectorMenuItem.setUserData(EngineType.VECTOR);
-        List.of(this.javaMenuItem, this.vectorMenuItem).forEach(item -> {
-            type.subscribe(selected -> item.setSelected(item.getUserData() == selected));
-            item.setOnAction(_ -> type.set((EngineType) item.getUserData()));
+        bindChoice(this.viewModel.engineTypeProperty(),
+                Map.of(EngineType.JAVA, this.javaMenuItem, EngineType.VECTOR, this.vectorMenuItem));
+    }
+
+    private void initializeAppearance() {
+        final var appearance = this.viewModel.appearanceProperty();
+        bindChoice(appearance, Map.of(Appearance.SYSTEM, this.systemMenuItem, Appearance.LIGHT, this.lightMenuItem,
+                Appearance.DARK, this.darkMenuItem));
+        this.rootPane.sceneProperty().subscribe(scene -> {
+            if (scene != null) {
+                // of the scene and not of the root, so that menus and dialogs get it, too
+                scene.getStylesheets().add(getClass().getResource("MainView.css").toExternalForm());
+                appearance.subscribe(selected -> scene.getPreferences().setColorScheme(switch (selected) {
+                    case SYSTEM -> null;
+                    case LIGHT -> ColorScheme.LIGHT;
+                    case DARK -> ColorScheme.DARK;
+                }));
+            }
+        });
+    }
+
+    private static <T> void bindChoice(final ObjectProperty<T> property, final Map<T, RadioMenuItem> items) {
+        items.forEach((value, item) -> {
+            property.subscribe(selected -> item.setSelected(value == selected));
+            item.setOnAction(_ -> property.set(value));
         });
     }
 
@@ -215,6 +251,17 @@ public final class MainViewController {
         final var libraryVisible = this.viewModel.libraryVisibleProperty();
         this.libraryMenuItem.selectedProperty().bindBidirectional(libraryVisible);
         libraryVisible.subscribe(shown -> showSide(this.libraryPane, shown, 0));
+        this.splitPane.widthProperty().subscribe((before, _) -> {
+            if (before.doubleValue() <= 0) {
+                restoreWidths();
+            }
+        });
+        // the end of dragging a divider, which consumes the event
+        this.splitPane.addEventFilter(MouseEvent.MOUSE_RELEASED, event -> {
+            if (event.getTarget() instanceof final Node node && node.getStyleClass().contains("split-pane-divider")) {
+                rememberWidths();
+            }
+        });
         final var canUndo = BooleanExpression.booleanExpression(this.viewModel.canUndo());
         this.undoMenuItem.disableProperty().bind(canUndo.not());
         this.undoButton.disableProperty().bind(canUndo.not());
@@ -230,6 +277,36 @@ public final class MainViewController {
             items.remove(side);
         } else if (!items.contains(side)) {
             items.add(index, side);
+        }
+        restoreWidths();
+    }
+
+    /// Gives the areas at the sides the widths they had last.
+    private void restoreWidths() {
+        final var total = this.splitPane.getWidth();
+        final var dividers = this.splitPane.getDividers();
+        if (total <= 0 || dividers.isEmpty()) {
+            return;
+        }
+        if (this.splitPane.getItems().contains(this.libraryPane)) {
+            dividers.getFirst().setPosition(
+                    this.viewModel.getWidth(Side.LIBRARY).orElse(DEFAULT_LIBRARY_WIDTH) / total);
+        }
+        if (this.splitPane.getItems().contains(this.laboratoryPane)) {
+            dividers.getLast().setPosition(
+                    1 - this.viewModel.getWidth(Side.LABORATORY).orElse(DEFAULT_LABORATORY_WIDTH) / total);
+        }
+    }
+
+    /// Remembers the widths including half of the dividers, like [#restoreWidths()] needs them.
+    private void rememberWidths() {
+        final var total = this.splitPane.getWidth();
+        final var dividers = this.splitPane.getDividers();
+        if (this.splitPane.getItems().contains(this.libraryPane)) {
+            this.viewModel.setWidth(Side.LIBRARY, dividers.getFirst().getPosition() * total);
+        }
+        if (this.splitPane.getItems().contains(this.laboratoryPane)) {
+            this.viewModel.setWidth(Side.LABORATORY, (1 - dividers.getLast().getPosition()) * total);
         }
     }
 

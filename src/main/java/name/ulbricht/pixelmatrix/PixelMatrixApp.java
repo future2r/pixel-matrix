@@ -7,8 +7,10 @@ import javafx.scene.Scene;
 import javafx.stage.Screen;
 import javafx.stage.Stage;
 
+import name.ulbricht.pixelmatrix.settings.Settings;
 import name.ulbricht.pixelmatrix.view.MainView;
 import name.ulbricht.pixelmatrix.view.MainViewModel;
+import name.ulbricht.pixelmatrix.view.WindowPlacement;
 
 /// The JavaFX application of Pixel Matrix; [Main] launches it.
 public final class PixelMatrixApp extends Application {
@@ -26,12 +28,14 @@ public final class PixelMatrixApp extends Application {
     @Override
     public void start(final Stage primaryStage) throws IOException {
         // on small or highly scaled screens, leave room for the title bar and the taskbar
+        final var settings = new Settings();
         final var screen = Screen.getPrimary().getVisualBounds();
-        primaryStage.setScene(new Scene(MainView.load(new MainViewModel()),
+        primaryStage.setScene(new Scene(MainView.load(new MainViewModel(settings)),
                 Math.min(WINDOW_WIDTH, screen.getWidth() * 0.9), Math.min(WINDOW_HEIGHT, screen.getHeight() * 0.85)));
         primaryStage.setTitle(Messages.format("app.title"));
         primaryStage.setMinWidth(MIN_WINDOW_WIDTH);
         primaryStage.setMinHeight(MIN_WINDOW_HEIGHT);
+        WindowPlacement.install(primaryStage, settings);
         primaryStage.show();
     }
 }

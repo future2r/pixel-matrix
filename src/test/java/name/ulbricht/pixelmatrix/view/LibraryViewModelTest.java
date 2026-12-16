@@ -12,9 +12,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
-import java.util.Locale;
 
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -30,7 +28,6 @@ import name.ulbricht.pixelmatrix.view.LibraryViewModel.Section;
 
 class LibraryViewModelTest {
 
-    private final Locale defaultLocale = Locale.getDefault();
     private final List<String> failures = new ArrayList<>();
     @TempDir
     private Path folder;
@@ -39,14 +36,8 @@ class LibraryViewModelTest {
 
     @BeforeEach
     void createViewModel() {
-        Locale.setDefault(Locale.US);
         this.main = TestModels.create(this.folder);
         this.library = this.main.getLibrary();
-    }
-
-    @AfterEach
-    void restoreLocale() {
-        Locale.setDefault(this.defaultLocale);
     }
 
     @Test

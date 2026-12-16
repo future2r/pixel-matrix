@@ -50,6 +50,9 @@ final class Dialogs {
 
     private <T extends Dialog<?>> T prepare(final T dialog, final String title, final String header) {
         dialog.initOwner(this.owner.getScene().getWindow());
+        // the dialog takes over the style sheets of its owner, but not the color scheme
+        dialog.getDialogPane().getScene().getPreferences()
+                .setColorScheme(this.owner.getScene().getPreferences().getColorScheme());
         dialog.setTitle(title);
         dialog.setHeaderText(header);
         dialog.getDialogPane().setPrefWidth(MAX_TEXT_WIDTH);

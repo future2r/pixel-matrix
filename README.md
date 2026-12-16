@@ -3,8 +3,8 @@
 A desktop laboratory for image matrices, built with Java 27 and JavaFX 27: stack convolution and color matrices on
 an image, change any number and see the effect.
 
-**Current state:** images can be opened in tabs, changed with a chain of steps or with presets, and saved. Color schemes
-and stored window settings are still to come.
+**Current state:** images can be opened in tabs, changed with a chain of steps or with presets, and saved. Version 1.0.0
+is not released yet.
 
 ## Matrices
 
@@ -76,7 +76,9 @@ and three numbers as `offset`. Numbers may also be fractions as text, such as `"
 | `Ctrl+C`, `Ctrl+V` | copy the result, open the image from the clipboard; in text fields they work on the text |
 | `F8`, `F9` | show or hide the library, the laboratory |
 
-The engine is selected in the View menu; the status bar shows the time of the last calculation.
+The View menu selects the color scheme (light, dark or like the system) and the engine; the status bar shows the time of
+the last calculation. The view is stored: the place of the window, its areas, the color scheme, pixel grid and engine.
+The texts are German on a German system, otherwise English.
 
 Two engines calculate the same pixels: one in plain Java, one with the Vector API of the JDK. The Vector API is an
 incubator module, so the JVM prints a warning at the start.
