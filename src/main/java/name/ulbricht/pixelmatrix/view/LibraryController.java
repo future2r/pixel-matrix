@@ -38,7 +38,6 @@ final class LibraryController {
     static final DataFormat PRESET = new DataFormat("application/x-pixel-matrix-preset");
 
     private static final List<String> EXTENSIONS = List.of(PresetLibrary.EXTENSION.substring(1));
-    private static final double THUMBNAIL_VIEW_SIZE = LibraryViewModel.THUMBNAIL_SIZE / 2.0;
 
     private final LibraryViewModel viewModel;
     private final MainViewModel main;
@@ -133,23 +132,28 @@ final class LibraryController {
     /// A heading, a preset with its thumbnail or a note.
     private final class PresetCell extends TreeCell<Item> {
 
-        private final ImageView thumbnail = new ImageView();
+        @FXML
+        private ImageView thumbnail;
         private Subscription subscription = Subscription.EMPTY;
 
         PresetCell() {
-            this.thumbnail.setPreserveRatio(true);
-            this.thumbnail.setFitWidth(THUMBNAIL_VIEW_SIZE);
-            this.thumbnail.setFitHeight(THUMBNAIL_VIEW_SIZE);
-            setOnMouseClicked(event -> {
-                if (event.getClickCount() == 2 && getItem() instanceof Entry) {
-                    handleAdd();
-                }
-            });
-            setOnDragDetected(this::startDrag);
-            setOnDragDone(_ -> LibraryController.this.viewModel.setDragged(null));
+            Fxml.load(this);
         }
 
-        private void startDrag(final MouseEvent event) {
+        @FXML
+        private void handleMouseClicked(final MouseEvent event) {
+            if (event.getClickCount() == 2 && getItem() instanceof Entry) {
+                handleAdd();
+            }
+        }
+
+        @FXML
+        private void handleDragDone() {
+            LibraryController.this.viewModel.setDragged(null);
+        }
+
+        @FXML
+        private void handleDragDetected(final MouseEvent event) {
             if (getItem() instanceof final Entry entry) {
                 LibraryController.this.viewModel.setDragged(entry.preset());
                 final var dragboard = startDragAndDrop(TransferMode.COPY);

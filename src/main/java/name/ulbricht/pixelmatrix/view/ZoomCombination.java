@@ -9,16 +9,21 @@ import javafx.scene.input.KeyEvent;
 /// The shortcut key together with a character that is on several keys, such as those of the number pad.
 ///
 /// A combination of JavaFX knows only one key and would appear as "Ctrl+DIGIT0" in the menu.
-final class ZoomCombination extends KeyCombination {
+public final class ZoomCombination extends KeyCombination {
 
+    /// Ctrl and the plus sign.
+    ///
     /// On some keyboards, such as the US one, the plus sign needs the shift key and the key is the equals sign.
-    static final ZoomCombination PLUS =
+    public static final ZoomCombination PLUS =
             new ZoomCombination("+", Set.of(KeyCode.PLUS, KeyCode.ADD, KeyCode.EQUALS), SHORTCUT_DOWN, SHIFT_ANY);
-    static final ZoomCombination MINUS =
+    /// Ctrl and the minus sign.
+    public static final ZoomCombination MINUS =
             new ZoomCombination("-", Set.of(KeyCode.MINUS, KeyCode.SUBTRACT), SHORTCUT_DOWN);
-    static final ZoomCombination ZERO =
+    /// Ctrl and the digit 0.
+    public static final ZoomCombination ZERO =
             new ZoomCombination("0", Set.of(KeyCode.DIGIT0, KeyCode.NUMPAD0), SHORTCUT_DOWN);
-    static final ZoomCombination ONE =
+    /// Ctrl and the digit 1.
+    public static final ZoomCombination ONE =
             new ZoomCombination("1", Set.of(KeyCode.DIGIT1, KeyCode.NUMPAD1), SHORTCUT_DOWN);
 
     private final String character;

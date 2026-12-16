@@ -34,7 +34,8 @@ import name.ulbricht.pixelmatrix.preset.PresetLibrary.DamagedFile;
 /// The view model of the library of presets.
 final class LibraryViewModel {
 
-    /// The largest size of a thumbnail in pixels; shown at half the size, it is sharp on scaled screens, too.
+    /// The largest size of a thumbnail in pixels; `PresetCell.fxml` shows it at half the size, so that it is sharp on
+    /// scaled screens, too.
     static final int THUMBNAIL_SIZE = 128;
 
     private final ObservableValue<ImageViewModel> image;

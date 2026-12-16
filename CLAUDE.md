@@ -42,6 +42,9 @@ Features: `README.md`.
 - Views follow MVVM: an FXML file, a `<Name>Controller` that only binds controls, forwards commands and shows dialogs,
   and a `<Name>ViewModel` with state, logic and texts, which is tested without FXML. `ImageViewModel` belongs to one
   opened image, shown by `ImagePane`; the view models of chain, step and lens follow the image in the front.
+- Controls, their fixed properties and event handlers belong in FXML, also for components such as `ImagePane`, tabs and
+  list cells: `Fxml` loads `<Class>.fxml` with the component as root (`fx:root`) and controller. Only controls whose
+  number depends on data (matrix fields, lens cells, recent files) and the standard dialogs are created in code.
 - Only `ImageViewModel` holds the chain; every change goes through its `ChainHistory`, so it can be undone.
 - Listeners on an `ObservableValue` use `subscribe`, not `addListener`; `ObservableList` listeners stay `addListener`.
 - `Threads` holds the executors of the view models. Files are written with `AtomicFile`, so a failure keeps the old

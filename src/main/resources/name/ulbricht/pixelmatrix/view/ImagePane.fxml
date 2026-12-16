@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import javafx.scene.image.ImageView?>
+<?import javafx.scene.layout.Region?>
+<?import javafx.scene.shape.Rectangle?>
+
+<fx:root type="Region" xmlns="http://javafx.com/javafx/27" xmlns:fx="http://javafx.com/fxml/1"
+    styleClass="image-pane" focusTraversable="true" onMouseMoved="#movePointer" onMouseExited="#removePointer"
+    onMousePressed="#handleMousePressed" onMouseDragged="#handleMouseDragged" onMouseReleased="#endDrag"
+    onMouseClicked="#handleMouseClicked" onScroll="#handleScroll">
+    <!-- only the visible part of the marker, not over the neighbors of the pane -->
+    <clip>
+        <Rectangle fx:id="visibleArea" />
+    </clip>
+    <!-- a region does not offer its children to FXML, so the pane adds them -->
+    <fx:define>
+        <ImageView fx:id="screen" managed="false" mouseTransparent="true" smooth="false" />
+        <Rectangle fx:id="pin" managed="false" mouseTransparent="true" styleClass="pin" />
+    </fx:define>
+</fx:root>

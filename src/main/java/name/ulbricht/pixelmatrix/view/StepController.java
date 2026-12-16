@@ -1,6 +1,7 @@
 package name.ulbricht.pixelmatrix.view;
 
 import javafx.beans.binding.BooleanExpression;
+import javafx.collections.ObservableList;
 import javafx.fxml.FXML;
 import javafx.scene.Node;
 import javafx.scene.control.CheckBox;
@@ -31,6 +32,9 @@ final class StepController {
     private RadioButton verticalButton;
     @FXML
     private GridPane matrixGrid;
+    /// The names of the channels above and beside a color matrix.
+    @FXML
+    private ObservableList<Node> channelLabels;
     @FXML
     private Node divisorRow;
     @FXML
@@ -75,15 +79,18 @@ final class StepController {
         this.divisorField.setInput(this.viewModel.getDivisor());
         this.divisorField.disableProperty().bind(this.viewModel.automaticDivisorProperty());
         this.automaticBox.selectedProperty().bindBidirectional(this.viewModel.automaticDivisorProperty());
-        // a selection taken back at once does not reach the box through the binding
-        this.automaticBox.setOnAction(_ ->
-                this.automaticBox.setSelected(this.viewModel.automaticDivisorProperty().get()));
         this.offsetField.setInput(this.viewModel.getOffset());
         this.edgeBox.getItems().setAll(EdgeMode.values());
         this.edgeBox.setConverter(new ValueConverter<>(edge -> Messages.format("step.edge." + edge)));
         this.edgeBox.valueProperty().bindBidirectional(this.viewModel.edgeProperty());
         this.strengthSlider.valueProperty().bindBidirectional(this.viewModel.strengthProperty());
         this.strengthLabel.textProperty().bind(this.viewModel.strengthText());
+    }
+
+    @FXML
+    private void handleAutomatic() {
+        // a selection taken back at once does not reach the box through the binding
+        this.automaticBox.setSelected(this.viewModel.automaticDivisorProperty().get());
     }
 
     private static void showIf(final Node node, final BooleanExpression condition) {
@@ -94,16 +101,9 @@ final class StepController {
     private void showFields(final Fields fields) {
         this.matrixGrid.getChildren().clear();
         final var color = this.viewModel.kindProperty().get() == Kind.COLOR;
-        // names of the channels above and beside a color matrix
         final var shift = color ? 1 : 0;
         if (color) {
-            final var names = new String[] {"step.red", "step.green", "step.blue", "step.channelOffset"};
-            for (var i = 0; i < names.length; i++) {
-                this.matrixGrid.add(new Label(Messages.format(names[i])), i + 1, 0);
-                if (i < 3) {
-                    this.matrixGrid.add(new Label(Messages.format(names[i])), 0, i + 1);
-                }
-            }
+            this.matrixGrid.getChildren().addAll(this.channelLabels);
         }
         for (var i = 0; i < fields.inputs().size(); i++) {
             final var index = i;

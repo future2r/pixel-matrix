@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import javafx.scene.control.CheckBox?>
+<?import javafx.scene.control.ListCell?>
+
+<fx:root type="ListCell" xmlns="http://javafx.com/javafx/27" xmlns:fx="http://javafx.com/fxml/1"
+    styleClass="step-cell" onDragOver="#handleDragOver" onDragExited="#handleDragExited"
+    onDragDropped="#handleDragDropped">
+    <!-- an empty cell does not show it -->
+    <fx:define>
+        <CheckBox fx:id="enabledBox" focusTraversable="false" onAction="#handleEnabled" />
+    </fx:define>
+</fx:root>

@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 
+<?import javafx.collections.FXCollections?>
 <?import javafx.scene.control.CheckBox?>
 <?import javafx.scene.control.ComboBox?>
 <?import javafx.scene.control.Label?>
@@ -16,6 +17,16 @@
     fx:id="rootPane" fx:controller="name.ulbricht.pixelmatrix.view.StepController" styleClass="section">
     <fx:define>
         <ToggleGroup fx:id="directionGroup" />
+        <!-- only a color matrix shows them -->
+        <FXCollections fx:id="channelLabels" fx:factory="observableArrayList">
+            <Label text="%step.red" GridPane.columnIndex="1" GridPane.rowIndex="0" />
+            <Label text="%step.green" GridPane.columnIndex="2" GridPane.rowIndex="0" />
+            <Label text="%step.blue" GridPane.columnIndex="3" GridPane.rowIndex="0" />
+            <Label text="%step.channelOffset" GridPane.columnIndex="4" GridPane.rowIndex="0" />
+            <Label text="%step.red" GridPane.columnIndex="0" GridPane.rowIndex="1" />
+            <Label text="%step.green" GridPane.columnIndex="0" GridPane.rowIndex="2" />
+            <Label text="%step.blue" GridPane.columnIndex="0" GridPane.rowIndex="3" />
+        </FXCollections>
     </fx:define>
     <HBox styleClass="section-header">
         <Label text="%step.title" styleClass="section-title" />
@@ -30,7 +41,7 @@
     <HBox fx:id="divisorRow" styleClass="value-row">
         <Label text="%step.divisor" />
         <NumberField fx:id="divisorField" />
-        <CheckBox fx:id="automaticBox" text="%step.automatic" />
+        <CheckBox fx:id="automaticBox" text="%step.automatic" onAction="#handleAutomatic" />
     </HBox>
     <HBox fx:id="edgeRow" styleClass="value-row">
         <HBox fx:id="offsetRow" styleClass="value-row">

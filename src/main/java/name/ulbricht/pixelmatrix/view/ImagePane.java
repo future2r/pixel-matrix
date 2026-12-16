@@ -6,6 +6,7 @@ import javafx.beans.property.BooleanProperty;
 import javafx.beans.property.ObjectProperty;
 import javafx.beans.property.SimpleBooleanProperty;
 import javafx.beans.property.SimpleObjectProperty;
+import javafx.fxml.FXML;
 import javafx.geometry.Point2D;
 import javafx.scene.Cursor;
 import javafx.scene.image.ImageView;
@@ -33,9 +34,14 @@ public final class ImagePane extends Region {
     private final ObjectProperty<ImageViewModel> image = new SimpleObjectProperty<>(this, "image");
     private final ObjectProperty<PixelImage> picture = new SimpleObjectProperty<>(this, "picture");
     private final BooleanProperty gridVisible = new SimpleBooleanProperty(this, "gridVisible");
-    private final ImageView screen = new ImageView();
+
+    @FXML
+    private ImageView screen;
     /// Marks the pinned pixel.
-    private final Rectangle pin = new Rectangle();
+    @FXML
+    private Rectangle pin;
+    @FXML
+    private Rectangle visibleArea;
     private PixelBuffer<IntBuffer> pixels;
     private Subscription viewportSubscription = Subscription.EMPTY;
     /// The last position of the pointer while the image is moved, or `null`.
@@ -43,20 +49,10 @@ public final class ImagePane extends Region {
 
     /// Creates a pane without image.
     public ImagePane() {
-        getStyleClass().add("image-pane");
-        this.screen.setManaged(false);
-        this.screen.setMouseTransparent(true);
-        this.screen.setSmooth(false);
-        this.pin.getStyleClass().add("pin");
-        this.pin.setManaged(false);
-        this.pin.setMouseTransparent(true);
+        Fxml.load(this);
         getChildren().addAll(this.screen, this.pin);
-        // only the visible part of the marker, not over the neighbors of the pane
-        final var clip = new Rectangle();
-        clip.widthProperty().bind(widthProperty());
-        clip.heightProperty().bind(heightProperty());
-        setClip(clip);
-        setFocusTraversable(true);
+        this.visibleArea.widthProperty().bind(widthProperty());
+        this.visibleArea.heightProperty().bind(heightProperty());
 
         this.image.subscribe(this::changeImage);
         this.image.flatMap(ImageViewModel::pinnedProperty).subscribe(_ -> requestLayout());
@@ -65,14 +61,6 @@ public final class ImagePane extends Region {
         // the window may move to a screen with another scale
         sceneProperty().flatMap(scene -> scene.windowProperty()).flatMap(window -> window.renderScaleXProperty())
                 .subscribe(_ -> requestLayout());
-
-        setOnMouseMoved(this::movePointer);
-        setOnMouseExited(_ -> removePointer());
-        setOnMousePressed(this::handleMousePressed);
-        setOnMouseDragged(this::handleMouseDragged);
-        setOnMouseReleased(_ -> endDrag());
-        setOnMouseClicked(this::handleMouseClicked);
-        setOnScroll(this::handleScroll);
     }
 
     /// {@return the image to move, zoom and point at, or `null`}
@@ -150,18 +138,21 @@ public final class ImagePane extends Region {
         return window == null ? 1 : window.getRenderScaleX();
     }
 
+    @FXML
     private void movePointer(final MouseEvent event) {
         if (this.image.get() != null) {
             this.image.get().movePointer(event.getX() * scale(), event.getY() * scale());
         }
     }
 
+    @FXML
     private void removePointer() {
         if (this.image.get() != null) {
             this.image.get().removePointer();
         }
     }
 
+    @FXML
     private void handleMousePressed(final MouseEvent event) {
         requestFocus();
         if (event.getButton() == MouseButton.PRIMARY || event.getButton() == MouseButton.MIDDLE) {
@@ -169,6 +160,7 @@ public final class ImagePane extends Region {
         }
     }
 
+    @FXML
     private void handleMouseDragged(final MouseEvent event) {
         if (this.dragPosition != null && this.image.get() != null) {
             setCursor(Cursor.CLOSED_HAND);
@@ -180,6 +172,7 @@ public final class ImagePane extends Region {
         }
     }
 
+    @FXML
     private void handleMouseClicked(final MouseEvent event) {
         if (event.getButton() == MouseButton.PRIMARY && event.isStillSincePress() && this.image.get() != null) {
             // the pane itself may have moved under the pointer
@@ -188,11 +181,13 @@ public final class ImagePane extends Region {
         }
     }
 
+    @FXML
     private void endDrag() {
         this.dragPosition = null;
         setCursor(null);
     }
 
+    @FXML
     private void handleScroll(final ScrollEvent event) {
         // 0 for horizontal scrolling
         if (this.image.get() != null && event.getDeltaY() != 0) {

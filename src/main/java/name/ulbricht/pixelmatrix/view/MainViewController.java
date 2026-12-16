@@ -27,7 +27,6 @@ import javafx.scene.control.Slider;
 import javafx.scene.control.SplitPane;
 import javafx.scene.control.Tab;
 import javafx.scene.control.TabPane;
-import javafx.scene.control.Tooltip;
 import javafx.scene.input.Clipboard;
 import javafx.scene.input.ClipboardContent;
 import javafx.scene.input.DragEvent;
@@ -57,9 +56,10 @@ public final class MainViewController {
     private static final double DEFAULT_LABORATORY_WIDTH = 345;
 
     private final MainViewModel viewModel;
-    /// Shared by all tabs: the content of the selected one.
-    private final ImagePane imagePane = new ImagePane();
 
+    /// Shared by all tabs: the content of the selected one.
+    @FXML
+    private ImagePane imagePane;
     @FXML
     private Parent rootPane;
     @FXML
@@ -183,12 +183,7 @@ public final class MainViewController {
     }
 
     private Tab createTab(final ImageViewModel image) {
-        final var tab = new Tab();
-        tab.textProperty().bind(image.titleText());
-        tab.setUserData(image);
-        final var tooltip = new Tooltip();
-        tooltip.textProperty().bind(image.locationText());
-        tab.setTooltip(tooltip);
+        final var tab = new ImageTab(image);
         tab.setOnCloseRequest(event -> {
             // the tab disappears together with its image, if it does
             event.consume();
@@ -198,7 +193,7 @@ public final class MainViewController {
     }
 
     private static ImageViewModel imageOf(final Tab tab) {
-        return (ImageViewModel) tab.getUserData();
+        return ((ImageTab) tab).getImage();
     }
 
     private void showSelected(final ImageViewModel image) {
@@ -214,15 +209,11 @@ public final class MainViewController {
         List.of(this.saveMenuItem, this.saveAsMenuItem, this.copyMenuItem, this.closeMenuItem,
                 this.zoomInMenuItem, this.zoomOutMenuItem, this.fitMenuItem,
                 this.originalSizeMenuItem).forEach(item -> item.disableProperty().bind(nothingOpen));
-        this.zoomInMenuItem.setAccelerator(ZoomCombination.PLUS);
-        this.zoomOutMenuItem.setAccelerator(ZoomCombination.MINUS);
-        this.fitMenuItem.setAccelerator(ZoomCombination.ZERO);
-        this.originalSizeMenuItem.setAccelerator(ZoomCombination.ONE);
         this.saveButton.disableProperty().bind(nothingOpen);
         Map.of(this.openButton, this.openMenuItem, this.saveButton, this.saveMenuItem, this.undoButton,
                 this.undoMenuItem, this.redoButton, this.redoMenuItem).forEach((button, item) ->
-                        button.setTooltip(new Tooltip(Messages.format("tool.hint", button.getAccessibleText(),
-                                item.getAccelerator().getDisplayText()))));
+                        button.getTooltip().setText(Messages.format("tool.hint", button.getAccessibleText(),
+                                item.getAccelerator().getDisplayText())));
         this.gridMenuItem.selectedProperty().bindBidirectional(this.viewModel.gridVisibleProperty());
     }
 
@@ -385,13 +376,6 @@ public final class MainViewController {
         this.viewModel.getRecentFiles().addListener((ListChangeListener<Path>) _ -> showRecentFiles());
         showRecentFiles();
 
-        this.rootPane.setOnDragOver(event -> {
-            if (event.getDragboard().hasFiles() || isPresetOverImage(event)) {
-                event.acceptTransferModes(TransferMode.COPY);
-                event.consume();
-            }
-        });
-        this.rootPane.setOnDragDropped(this::handleDrop);
         this.rootPane.sceneProperty().flatMap(Scene::windowProperty).subscribe(window -> {
             if (window != null) {
                 window.setOnCloseRequest(event -> {
@@ -419,7 +403,16 @@ public final class MainViewController {
                 && this.imagePane.contains(this.imagePane.sceneToLocal(event.getSceneX(), event.getSceneY()));
     }
 
-    private void handleDrop(final DragEvent event) {
+    @FXML
+    private void handleDragOver(final DragEvent event) {
+        if (event.getDragboard().hasFiles() || isPresetOverImage(event)) {
+            event.acceptTransferModes(TransferMode.COPY);
+            event.consume();
+        }
+    }
+
+    @FXML
+    private void handleDragDropped(final DragEvent event) {
         if (event.getDragboard().hasFiles()) {
             open(event.getDragboard().getFiles().stream().map(File::toPath).toList());
             event.setDropCompleted(true);

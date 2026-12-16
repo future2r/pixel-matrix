@@ -5,14 +5,17 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.awt.image.BufferedImage;
 import java.io.IOException;
+import java.lang.reflect.Proxy;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
@@ -36,6 +39,7 @@ import javafx.scene.control.CheckBox;
 import javafx.scene.control.CheckMenuItem;
 import javafx.scene.control.DialogPane;
 import javafx.scene.control.Label;
+import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
 import javafx.scene.control.MenuBar;
 import javafx.scene.control.MenuItem;
@@ -43,13 +47,17 @@ import javafx.scene.control.Slider;
 import javafx.scene.control.SplitPane;
 import javafx.scene.control.TabPane;
 import javafx.scene.control.TextField;
+import javafx.scene.control.TreeCell;
 import javafx.scene.control.TreeView;
 import javafx.scene.image.WritableImage;
+import javafx.scene.input.DragEvent;
+import javafx.scene.input.Dragboard;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 import javafx.scene.input.MouseButton;
 import javafx.scene.input.MouseEvent;
 import javafx.scene.input.ScrollEvent;
+import javafx.scene.input.TransferMode;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.Region;
 import javafx.stage.Stage;
@@ -727,6 +735,115 @@ class MainViewTest {
     }
 
     @Test
+    void theCellsForwardTheirCommands() throws Exception {
+        onFxThread(() -> {
+            final var window = new Window(this.folder);
+            window.open(TestImages.write(this.folder, "image.png", 30, 20));
+            final var preset = window.presetCell("Identity");
+            preset.getTreeView().getSelectionModel().select(preset.getIndex());
+            preset.fireEvent(new MouseEvent(MouseEvent.MOUSE_CLICKED, 0, 0, 0, 0, MouseButton.PRIMARY, 2, false,
+                    false, false, false, false, false, false, false, false, true, null));
+            window.layout();
+            assertEquals(1, window.image().getChain().chain().steps().size());
+
+            final var box = (CheckBox) window.root.lookup(".step-cell .check-box");
+            assertTrue(box.isSelected());
+            box.fire();
+            assertFalse(window.image().getChain().chain().steps().getFirst().enabled());
+            return null;
+        });
+    }
+
+    @Test
+    void presetsAreDroppedOnTheChainAndTheImage() throws Exception {
+        onFxThread(() -> {
+            final var window = new Window(this.folder);
+            window.open(TestImages.write(this.folder, "image.png", 30, 20));
+            final var chain = window.viewModel.getChain();
+            chain.addConvolution();
+            chain.addGradient();
+            window.layout();
+            final var library = window.viewModel.getLibrary();
+            library.setDragged(BuiltInPresets.all().stream().filter(preset -> preset.name().equals("Invert"))
+                    .findFirst().orElseThrow());
+            final var dropTarget = PseudoClass.getPseudoClass("drop-target");
+
+            // a cell inserts before its step
+            final var cell = window.root.lookupAll(".step-cell").stream().map(ListCell.class::cast)
+                    .filter(step -> step.getIndex() == 1).findFirst().orElseThrow();
+            assertTrue(drag(DragEvent.DRAG_OVER, cell, 0, 0).isAccepted());
+            assertTrue(cell.getPseudoClassStates().contains(dropTarget));
+            drag(DragEvent.DRAG_EXITED, cell, 0, 0);
+            assertFalse(cell.getPseudoClassStates().contains(dropTarget));
+            assertTrue(drag(DragEvent.DRAG_DROPPED, cell, 0, 0).isDropCompleted());
+            assertEquals(List.of("Convolution", "ColorTransform", "Gradient"), window.stepTypes());
+
+            // the list and the image add at the end or after the selected step
+            final var list = window.root.lookup("#stepList");
+            assertTrue(drag(DragEvent.DRAG_OVER, list, 0, 0).isAccepted());
+            assertTrue(drag(DragEvent.DRAG_DROPPED, list, 0, 0).isDropCompleted());
+            assertEquals(List.of("Convolution", "ColorTransform", "Gradient", "ColorTransform"), window.stepTypes());
+            chain.select(0);
+            final var middle = window.pane().localToScene(window.pane().getWidth() / 2, window.pane().getHeight() / 2);
+            assertTrue(drag(DragEvent.DRAG_OVER, window.root, middle.getX(), middle.getY()).isAccepted());
+            assertTrue(drag(DragEvent.DRAG_DROPPED, window.root, middle.getX(), middle.getY()).isDropCompleted());
+            assertEquals(List.of("Convolution", "ColorTransform", "ColorTransform", "Gradient", "ColorTransform"),
+                    window.stepTypes());
+            assertFalse(drag(DragEvent.DRAG_OVER, window.root, 1, 1).isAccepted());
+            return null;
+        });
+    }
+
+    @Test
+    void aPresetIsRememberedWhileItIsDragged() throws Exception {
+        onFxThread(() -> {
+            final var window = new Window(this.folder);
+            final var cell = window.presetCell("Identity");
+            // without a real gesture, JavaFX refuses to start dragging after the preset was remembered
+            assertThrows(RuntimeException.class, () -> cell.fireEvent(new MouseEvent(MouseEvent.DRAG_DETECTED, 0, 0,
+                    0, 0, MouseButton.PRIMARY, 1, false, false, false, false, true, false, false, false, false,
+                    false, null)));
+            assertEquals("Identity", window.viewModel.getLibrary().getDragged().orElseThrow().name());
+            drag(DragEvent.DRAG_DONE, cell, 0, 0);
+            assertEquals(Optional.empty(), window.viewModel.getLibrary().getDragged());
+            return null;
+        });
+    }
+
+    /// Sends an event of a dragged preset. The headless platform cannot drag, so the test creates the dragboard.
+    private static DragEvent drag(final EventType<DragEvent> type, final Node target, final double x, final double y)
+            throws ReflectiveOperationException {
+        final var constructor = Dragboard.class.getDeclaredConstructors()[0];
+        constructor.setAccessible(true);
+        final var peerType = constructor.getParameterTypes()[0];
+        final var peer = Proxy.newProxyInstance(peerType.getClassLoader(), new Class<?>[] {peerType},
+                (_, method, arguments) -> switch (method.getName()) {
+                    case "hasContent" -> arguments[0] == LibraryController.PRESET;
+                    case "getTransferModes" -> EnumSet.of(TransferMode.COPY);
+                    default -> null;
+                });
+        final var event = new DragEvent(null, target, type, (Dragboard) constructor.newInstance(peer), x, y, x, y,
+                TransferMode.COPY, null, null, null);
+        target.fireEvent(event);
+        return event;
+    }
+
+    @Test
+    void theQualityIsRoundedToWholePercents() throws Exception {
+        onFxThread(() -> {
+            final var pane = new QualityPane(0.9);
+            final var slider = (Slider) pane.lookup("#qualitySlider");
+            final var label = (Label) pane.lookup("#qualityLabel");
+            assertEquals(0.9, pane.getQuality(), 1e-9);
+            assertEquals("90 %", label.getText());
+            slider.setValue(42.4);
+            assertEquals(0.42, pane.getQuality(), 1e-9);
+            assertEquals("42 %", label.getText());
+            return null;
+        });
+    }
+
+    @Test
     void toolBarButtonsHaveAPictureAndAHint() throws Exception {
         onFxThread(() -> {
             final var window = new Window(this.folder);
@@ -1049,6 +1166,15 @@ class MainViewTest {
 
         ImagePane pane() {
             return (ImagePane) this.root.lookup(".image-pane");
+        }
+
+        TreeCell<?> presetCell(final String name) {
+            return this.root.lookupAll(".library .tree-cell").stream().map(cell -> (TreeCell<?>) cell)
+                    .filter(cell -> name.equals(cell.getText())).findFirst().orElseThrow();
+        }
+
+        List<String> stepTypes() {
+            return image().getChain().chain().steps().stream().map(step -> step.getClass().getSimpleName()).toList();
         }
 
         String text(final String id) {

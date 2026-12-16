@@ -20,7 +20,8 @@
             <MenuItem text="%chain.add.color" onAction="#handleAddColor" />
         </MenuButton>
     </HBox>
-    <ListView fx:id="stepList" onKeyPressed="#handleKeyPressed">
+    <ListView fx:id="stepList" onKeyPressed="#handleKeyPressed" onDragOver="#acceptPreset"
+        onDragDropped="#handleDragDropped">
         <placeholder>
             <Label text="%chain.empty" />
         </placeholder>

@@ -21,12 +21,16 @@
 <?import javafx.scene.layout.Region?>
 <?import javafx.scene.layout.StackPane?>
 <?import javafx.scene.layout.VBox?>
+<?import name.ulbricht.pixelmatrix.view.ImagePane?>
+<?import name.ulbricht.pixelmatrix.view.ZoomCombination?>
 
 <BorderPane xmlns="http://javafx.com/javafx/27" xmlns:fx="http://javafx.com/fxml/1"
-    fx:id="rootPane" fx:controller="name.ulbricht.pixelmatrix.view.MainViewController">
+    fx:id="rootPane" fx:controller="name.ulbricht.pixelmatrix.view.MainViewController"
+    onDragOver="#handleDragOver" onDragDropped="#handleDragDropped">
     <fx:define>
         <ToggleGroup fx:id="engineGroup" />
         <ToggleGroup fx:id="appearanceGroup" />
+        <ImagePane fx:id="imagePane" />
     </fx:define>
     <top>
         <VBox>
@@ -57,14 +61,26 @@
                     <MenuItem text="%menu.edit.paste" accelerator="Shortcut+V" onAction="#handlePaste" />
                 </Menu>
                 <Menu text="%menu.view">
-                    <MenuItem fx:id="zoomInMenuItem" text="%menu.view.zoomIn"
-                        onAction="#handleZoomIn" />
-                    <MenuItem fx:id="zoomOutMenuItem" text="%menu.view.zoomOut"
-                        onAction="#handleZoomOut" />
-                    <MenuItem fx:id="fitMenuItem" text="%menu.view.fit"
-                        onAction="#handleFit" />
-                    <MenuItem fx:id="originalSizeMenuItem" text="%menu.view.originalSize"
-                        onAction="#handleOriginalSize" />
+                    <MenuItem fx:id="zoomInMenuItem" text="%menu.view.zoomIn" onAction="#handleZoomIn">
+                        <accelerator>
+                            <ZoomCombination fx:constant="PLUS" />
+                        </accelerator>
+                    </MenuItem>
+                    <MenuItem fx:id="zoomOutMenuItem" text="%menu.view.zoomOut" onAction="#handleZoomOut">
+                        <accelerator>
+                            <ZoomCombination fx:constant="MINUS" />
+                        </accelerator>
+                    </MenuItem>
+                    <MenuItem fx:id="fitMenuItem" text="%menu.view.fit" onAction="#handleFit">
+                        <accelerator>
+                            <ZoomCombination fx:constant="ZERO" />
+                        </accelerator>
+                    </MenuItem>
+                    <MenuItem fx:id="originalSizeMenuItem" text="%menu.view.originalSize" onAction="#handleOriginalSize">
+                        <accelerator>
+                            <ZoomCombination fx:constant="ONE" />
+                        </accelerator>
+                    </MenuItem>
                     <SeparatorMenuItem />
                     <CheckMenuItem fx:id="gridMenuItem" text="%menu.view.grid" />
                     <CheckMenuItem fx:id="libraryMenuItem" text="%menu.view.library" accelerator="F8" />
@@ -91,22 +107,34 @@
                     <graphic>
                         <Region styleClass="icon, open-icon" />
                     </graphic>
+                    <tooltip>
+                        <Tooltip />
+                    </tooltip>
                 </Button>
                 <Button fx:id="saveButton" accessibleText="%tool.save" onAction="#handleSave">
                     <graphic>
                         <Region styleClass="icon, save-icon" />
                     </graphic>
+                    <tooltip>
+                        <Tooltip />
+                    </tooltip>
                 </Button>
                 <Separator />
                 <Button fx:id="undoButton" accessibleText="%tool.undo" onAction="#handleUndo">
                     <graphic>
                         <Region styleClass="icon, undo-icon" />
                     </graphic>
+                    <tooltip>
+                        <Tooltip />
+                    </tooltip>
                 </Button>
                 <Button fx:id="redoButton" accessibleText="%tool.redo" onAction="#handleRedo">
                     <graphic>
                         <Region styleClass="icon, redo-icon" />
                     </graphic>
+                    <tooltip>
+                        <Tooltip />
+                    </tooltip>
                 </Button>
                 <Separator />
                 <Button fx:id="originalButton" accessibleText="%tool.original">

@@ -45,8 +45,6 @@ final class ChainController {
     private void initialize() {
         this.stepList.setCellFactory(_ -> new StepCell());
         this.stepList.setItems(this.viewModel.getRows());
-        this.stepList.setOnDragOver(this::acceptPreset);
-        this.stepList.setOnDragDropped(event -> dropPreset(event, this.viewModel.getRows().size()));
         final var selection = this.stepList.getSelectionModel();
         this.viewModel.selectedProperty().subscribe(_ -> showSelection());
         selection.selectedIndexProperty().subscribe(index -> {
@@ -73,6 +71,12 @@ final class ChainController {
         }
     }
 
+    @FXML
+    private void handleDragDropped(final DragEvent event) {
+        dropPreset(event, this.viewModel.getRows().size());
+    }
+
+    @FXML
     private void acceptPreset(final DragEvent event) {
         if (event.getDragboard().hasContent(LibraryController.PRESET) && this.viewModel.canAdd().get()) {
             event.acceptTransferModes(TransferMode.COPY);
@@ -91,21 +95,33 @@ final class ChainController {
     /// A step with its switch.
     private final class StepCell extends ListCell<Row> {
 
-        private final CheckBox enabledBox = new CheckBox();
+        @FXML
+        private CheckBox enabledBox;
         private Subscription subscription = Subscription.EMPTY;
 
         StepCell() {
-            getStyleClass().add("step-cell");
-            setOnDragOver(event -> {
-                acceptPreset(event);
-                pseudoClassStateChanged(DROP_TARGET, event.isAccepted());
-            });
-            setOnDragExited(_ -> pseudoClassStateChanged(DROP_TARGET, false));
-            setOnDragDropped(event -> dropPreset(event,
-                    isEmpty() ? ChainController.this.viewModel.getRows().size() : getIndex()));
-            this.enabledBox.setFocusTraversable(false);
-            this.enabledBox.setOnAction(_ ->
-                    ChainController.this.viewModel.setEnabled(getIndex(), this.enabledBox.isSelected()));
+            Fxml.load(this);
+        }
+
+        @FXML
+        private void handleDragOver(final DragEvent event) {
+            acceptPreset(event);
+            pseudoClassStateChanged(DROP_TARGET, event.isAccepted());
+        }
+
+        @FXML
+        private void handleDragExited() {
+            pseudoClassStateChanged(DROP_TARGET, false);
+        }
+
+        @FXML
+        private void handleDragDropped(final DragEvent event) {
+            dropPreset(event, isEmpty() ? ChainController.this.viewModel.getRows().size() : getIndex());
+        }
+
+        @FXML
+        private void handleEnabled() {
+            ChainController.this.viewModel.setEnabled(getIndex(), this.enabledBox.isSelected());
         }
 
         @Override

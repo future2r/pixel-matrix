@@ -7,7 +7,6 @@ import java.util.Locale;
 import java.util.Optional;
 import java.util.stream.Stream;
 
-import javafx.beans.binding.Bindings;
 import javafx.scene.Node;
 import javafx.scene.Scene;
 import javafx.scene.control.Alert;
@@ -15,10 +14,7 @@ import javafx.scene.control.Alert.AlertType;
 import javafx.scene.control.ButtonBar.ButtonData;
 import javafx.scene.control.ButtonType;
 import javafx.scene.control.Dialog;
-import javafx.scene.control.Label;
-import javafx.scene.control.Slider;
 import javafx.scene.control.TextInputDialog;
-import javafx.scene.layout.HBox;
 import javafx.stage.FileChooser;
 import javafx.stage.FileChooser.ExtensionFilter;
 
@@ -168,19 +164,13 @@ final class Dialogs {
     }
 
     Optional<Double> askQuality(final double initial) {
-        final var slider = new Slider(1, 100, Math.round(100 * initial));
-        slider.setBlockIncrement(5);
-        slider.setPrefWidth(MAX_TEXT_WIDTH / 2.0);
-        final var value = new Label();
-        value.textProperty().bind(Bindings.createStringBinding(
-                () -> Messages.format("save.qualityValue", Math.round(slider.getValue())), slider.valueProperty()));
-        final var content = new HBox(10, new Label(Messages.format("save.quality")), slider, value);
+        final var content = new QualityPane(initial);
         final var dialog = prepare(new Dialog<Double>(), Messages.format("save.title"),
                 Messages.format("save.quality.header"));
         final var save = new ButtonType(Messages.format("save.action"), ButtonData.OK_DONE);
         dialog.getDialogPane().setContent(content);
         dialog.getDialogPane().getButtonTypes().setAll(save, ButtonType.CANCEL);
-        dialog.setResultConverter(button -> button == save ? Math.round(slider.getValue()) / 100.0 : null);
+        dialog.setResultConverter(button -> button == save ? content.getQuality() : null);
         return dialog.showAndWait();
     }
 }
