@@ -9,6 +9,7 @@ import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.Callable;
@@ -23,6 +24,9 @@ import javafx.event.EventType;
 import javafx.scene.Node;
 import javafx.scene.Parent;
 import javafx.scene.Scene;
+import javafx.scene.control.Button;
+import javafx.scene.control.ButtonType;
+import javafx.scene.control.DialogPane;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListView;
 import javafx.scene.control.MenuBar;
@@ -30,6 +34,8 @@ import javafx.scene.control.MenuItem;
 import javafx.scene.control.Slider;
 import javafx.scene.control.SplitPane;
 import javafx.scene.control.TabPane;
+import javafx.scene.control.TextField;
+import javafx.scene.control.TreeView;
 import javafx.scene.image.WritableImage;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
@@ -37,6 +43,7 @@ import javafx.scene.input.MouseButton;
 import javafx.scene.input.MouseEvent;
 import javafx.scene.input.ScrollEvent;
 import javafx.stage.Stage;
+import javafx.stage.WindowEvent;
 
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -44,11 +51,16 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.junit.jupiter.api.io.TempDir;
 
+import name.ulbricht.pixelmatrix.image.ImageFiles;
+import name.ulbricht.pixelmatrix.image.ImageFormat;
+import name.ulbricht.pixelmatrix.image.SampleImage;
+import name.ulbricht.pixelmatrix.preset.BuiltInPresets;
+
 /// Operates the content of the main window. JavaFX runs on its headless platform (`test.jvm.options` in the
 /// POM), so the tests need no display and open no window.
 class MainViewTest {
 
-    private static final int WIDTH = 1100;
+    private static final int WIDTH = 1280;
     private static final int HEIGHT = 720;
 
     private static Locale defaultLocale;
@@ -74,7 +86,7 @@ class MainViewTest {
     @Test
     void withoutImageOnlyTheHintIsVisible() throws Exception {
         onFxThread(() -> {
-            final var window = new Window();
+            final var window = new Window(this.folder);
             assertTrue(window.root.lookup("#emptyLabel").isVisible());
             assertFalse(window.root.lookup("#zoomBox").isVisible());
             assertTrue(window.menuItem("Close").isDisable());
@@ -86,7 +98,7 @@ class MainViewTest {
     @Test
     void tabsFollowTheImages() throws Exception {
         onFxThread(() -> {
-            final var window = new Window();
+            final var window = new Window(this.folder);
             window.open(TestImages.write(this.folder, "first.png", 300, 200),
                     TestImages.write(this.folder, "second.png", 4000, 100));
             final var tabs = ((TabPane) window.root.lookup("#tabPane")).getTabs();
@@ -112,7 +124,7 @@ class MainViewTest {
     @Test
     void theStatusBarShowsThePixelUnderThePointer() throws Exception {
         onFxThread(() -> {
-            final var window = new Window();
+            final var window = new Window(this.folder);
             window.open(TestImages.write(this.folder, "image.png", 300, 200));
             final var pane = window.pane();
             window.mouse(MouseEvent.MOUSE_MOVED, pane.getWidth() / 2, pane.getHeight() / 2);
@@ -131,7 +143,7 @@ class MainViewTest {
     @Test
     void theMouseMovesAndZooms() throws Exception {
         onFxThread(() -> {
-            final var window = new Window();
+            final var window = new Window(this.folder);
             window.open(TestImages.write(this.folder, "image.png", 300, 200));
             final var x = window.pane().getWidth() / 2 + 40;
             final var y = window.pane().getHeight() / 2;
@@ -151,7 +163,7 @@ class MainViewTest {
     @Test
     void sliderAndMenuChangeTheZoom() throws Exception {
         onFxThread(() -> {
-            final var window = new Window();
+            final var window = new Window(this.folder);
             window.open(TestImages.write(this.folder, "image.png", 300, 200));
             final var slider = (Slider) window.root.lookup("#zoomSlider");
             slider.setValue(3);
@@ -164,7 +176,7 @@ class MainViewTest {
             window.menuItem("Original size").fire();
             assertEquals(0, slider.getValue(), 1e-9);
             window.menuItem("Fit to window").fire();
-            assertTrue(window.image().getViewport().zoom() > 2);
+            assertTrue(window.image().getViewport().zoom() > 1);
             return null;
         });
     }
@@ -172,7 +184,7 @@ class MainViewTest {
     @Test
     void theListFollowsTheChain() throws Exception {
         onFxThread(() -> {
-            final var window = new Window();
+            final var window = new Window(this.folder);
             window.open(TestImages.write(this.folder, "image.png", 30, 20));
             final var chain = window.viewModel.getChain();
             final var selection = ((ListView<?>) window.root.lookup("#stepList")).getSelectionModel();
@@ -197,7 +209,7 @@ class MainViewTest {
     @Test
     void keysInAMatrixField() throws Exception {
         onFxThread(() -> {
-            final var window = new Window();
+            final var window = new Window(this.folder);
             window.open(TestImages.write(this.folder, "image.png", 30, 20));
             window.viewModel.getChain().addConvolution();
             window.layout();
@@ -223,7 +235,7 @@ class MainViewTest {
     @Test
     void pinAndOriginal() throws Exception {
         onFxThread(() -> {
-            final var window = new Window();
+            final var window = new Window(this.folder);
             window.open(TestImages.write(this.folder, "image.png", 30, 20));
             final var x = window.pane().getWidth() / 2;
             final var y = window.pane().getHeight() / 2;
@@ -244,12 +256,100 @@ class MainViewTest {
     @Test
     void theLaboratoryCanBeHidden() throws Exception {
         onFxThread(() -> {
-            final var window = new Window();
+            final var window = new Window(this.folder);
             final var items = ((SplitPane) window.root.lookup("#splitPane")).getItems();
             window.viewModel.laboratoryVisibleProperty().set(false);
-            assertEquals(1, items.size());
-            window.viewModel.laboratoryVisibleProperty().set(true);
             assertEquals(2, items.size());
+            window.viewModel.laboratoryVisibleProperty().set(true);
+            assertEquals(3, items.size());
+            return null;
+        });
+    }
+
+    @Test
+    void presetsComeFromTheLibrary() throws Exception {
+        onFxThread(() -> {
+            final var window = new Window(this.folder);
+            final var tree = (TreeView<?>) window.root.lookup("#presetTree");
+            final var add = window.root.lookup("#addButton");
+            tree.getSelectionModel().select(1);
+            assertEquals("Identity", window.viewModel.getLibrary().selectedProperty().get().name());
+            assertTrue(add.isDisabled());
+            window.open(TestImages.write(this.folder, "image.png", 30, 20));
+            assertFalse(add.isDisabled());
+            press(tree, KeyCode.ENTER, false);
+            assertEquals(1, window.image().getChain().chain().steps().size());
+
+            // a heading is not a preset
+            tree.getSelectionModel().select(0);
+            assertTrue(add.isDisabled());
+            press(tree, KeyCode.ENTER, false);
+            assertEquals(1, window.image().getChain().chain().steps().size());
+            ((TextField) window.root.lookup("#searchField")).setText("sepia");
+            assertEquals(2, tree.getExpandedItemCount());
+            return null;
+        });
+    }
+
+    @Test
+    void copyAndPaste() throws Exception {
+        onFxThread(() -> {
+            final var window = new Window(this.folder);
+            window.open(TestImages.write(this.folder, "image.png", 30, 20));
+            window.viewModel.getLibrary().add(BuiltInPresets.all().stream()
+                    .filter(preset -> preset.name().equals("Invert")).findFirst().orElseThrow());
+            final var result = window.image().outputProperty().get();
+            window.menuItem("Copy result").fire();
+            window.menuItem("Paste image").fire();
+            window.layout();
+            assertEquals("Pasted image 1", window.image().getName());
+            assertEquals(result.argb(12, 7), window.image().getOriginal().argb(12, 7));
+
+            // a text field pastes into itself
+            final var search = window.root.lookup("#searchField");
+            search.requestFocus();
+            press(search, KeyCode.V, true);
+            assertEquals(2, window.viewModel.getImages().size());
+            window.pane().requestFocus();
+            press(window.pane(), KeyCode.V, true);
+            assertEquals(3, window.viewModel.getImages().size());
+            return null;
+        });
+    }
+
+    @Test
+    void closingAsksAboutChanges() throws Exception {
+        final var file = this.folder.resolve("saved.png");
+        final var window = onFxThread(() -> new Window(this.folder));
+        final var stage = onFxThread(() -> {
+            final var shown = new Stage();
+            shown.setScene(window.scene);
+            shown.show();
+            window.open(TestImages.write(this.folder, "image.png", 30, 20));
+            window.viewModel.save(window.image(), new SaveTarget(file, ImageFormat.PNG, 1), _ -> { });
+            window.viewModel.getChain().addGradient();
+            return shown;
+        });
+        final var before = Files.readAllBytes(file);
+
+        answer(stage, "Cancel");
+        assertTrue(onFxThread(stage::isShowing));
+        assertTrue(onFxThread(() -> window.image().modifiedProperty().get()));
+        answer(stage, "Save");
+        assertFalse(onFxThread(stage::isShowing));
+        assertFalse(Arrays.equals(before, Files.readAllBytes(file)));
+    }
+
+    /// Closes a window and presses a button of the dialog that appears.
+    private static void answer(final Stage stage, final String text) throws Exception {
+        Platform.runLater(() -> stage.fireEvent(new WindowEvent(stage, WindowEvent.WINDOW_CLOSE_REQUEST)));
+        onFxThread(() -> {
+            final var pane = javafx.stage.Window.getWindows().stream().filter(window -> window != stage)
+                    .map(window -> window.getScene().getRoot())
+                    .filter(DialogPane.class::isInstance).map(DialogPane.class::cast).findFirst().orElseThrow();
+            final var type = pane.getButtonTypes().stream().filter(button -> button.getText().equals(text))
+                    .findFirst().orElseThrow();
+            ((Button) pane.lookupButton(type)).fire();
             return null;
         });
     }
@@ -263,7 +363,7 @@ class MainViewTest {
     @EnabledIfSystemProperty(named = "shots", matches = ".+")
     void writeScreenshots() throws Exception {
         final var target = Files.createDirectories(Path.of(System.getProperty("shots")));
-        final var window = onFxThread(Window::new);
+        final var window = onFxThread(() -> new Window(this.folder));
         final var chain = window.viewModel.getChain();
         final var step = window.viewModel.getStep();
         // only a stage makes JavaFX draw regularly; on the headless platform, it does not appear on the screen
@@ -301,10 +401,43 @@ class MainViewTest {
             step.strengthProperty().set(0.6);
         });
         window.save(target.resolve("color.png"), () -> chain.select(0));
+        for (final var sample : SampleImage.values()) {
+            window.save(target.resolve("sample-" + sample + ".png"), () -> {
+                window.viewModel.open(sample);
+                window.viewModel.getLibrary().searchProperty().set(sample == SampleImage.COLORS ? "o" : "");
+            });
+        }
+        window.save(target.resolve("presets.png"), () -> {
+            window.viewModel.selectedProperty().set(window.viewModel.getImages().get(2));
+            final var library = window.viewModel.getLibrary();
+            library.searchProperty().set("");
+            library.add(BuiltInPresets.all().stream().filter(preset -> preset.name().startsWith("Pencil"))
+                    .findFirst().orElseThrow());
+            library.save("My drawing", library.wholeChain(), _ -> { });
+            final var tree = (TreeView<?>) window.root.lookup("#presetTree");
+            tree.scrollTo(tree.getExpandedItemCount() - 1);
+        });
+        final var dialogs = new Dialogs(window.root);
+        saveDialog(target.resolve("dialog-unsaved.png"), () -> dialogs.askUnsaved("image.png"));
+        saveDialog(target.resolve("dialog-quality.png"), () -> dialogs.askQuality(0.9));
+        saveDialog(target.resolve("dialog-name.png"), dialogs::askPresetName);
         onFxThread(() -> {
             stage.close();
             return null;
         });
+    }
+
+    private static void saveDialog(final Path file, final Runnable show) throws Exception {
+        Platform.runLater(show);
+        Thread.sleep(300);
+        final var picture = onFxThread(() -> {
+            final var pane = javafx.stage.Window.getWindows().stream().map(window -> window.getScene().getRoot())
+                    .filter(DialogPane.class::isInstance).map(DialogPane.class::cast).findFirst().orElseThrow();
+            final var snapshot = pane.getScene().snapshot(null);
+            ((Button) pane.lookupButton(ButtonType.CANCEL)).fire();
+            return snapshot;
+        });
+        ImageFiles.write(ImageExchange.fromFx(picture), file, ImageFormat.PNG, 1);
     }
 
     private static <T> T onFxThread(final Callable<T> action) throws Exception {
@@ -322,11 +455,12 @@ class MainViewTest {
     /// The content of the main window in a scene without a stage; files are read at once.
     private static final class Window {
 
-        private final MainViewModel viewModel = new MainViewModel(Runnable::run, Runnable::run, Runnable::run);
+        private final MainViewModel viewModel;
         private final Parent root;
         private final Scene scene;
 
-        Window() throws IOException {
+        Window(final Path folder) throws IOException {
+            this.viewModel = TestModels.create(folder);
             this.root = MainView.load(this.viewModel);
             this.scene = new Scene(this.root, WIDTH, HEIGHT);
             layout();

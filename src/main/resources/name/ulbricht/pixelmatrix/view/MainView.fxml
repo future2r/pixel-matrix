@@ -31,6 +31,14 @@
             <MenuBar fx:id="menuBar">
                 <Menu text="%menu.file">
                     <MenuItem text="%menu.file.open" accelerator="Shortcut+O" onAction="#handleOpen" />
+                    <Menu fx:id="recentMenu" text="%menu.file.recent" />
+                    <Menu fx:id="samplesMenu" text="%menu.file.samples" />
+                    <SeparatorMenuItem />
+                    <MenuItem fx:id="saveMenuItem" text="%menu.file.save" accelerator="Shortcut+S"
+                        onAction="#handleSave" />
+                    <MenuItem fx:id="saveAsMenuItem" text="%menu.file.saveAs" accelerator="Shortcut+Shift+S"
+                        onAction="#handleSaveAs" />
+                    <SeparatorMenuItem />
                     <MenuItem fx:id="closeMenuItem" text="%menu.file.close" accelerator="Shortcut+W"
                         onAction="#handleClose" />
                     <SeparatorMenuItem />
@@ -41,6 +49,10 @@
                         onAction="#handleUndo" />
                     <MenuItem fx:id="redoMenuItem" text="%menu.edit.redo" accelerator="Shortcut+Y"
                         onAction="#handleRedo" />
+                    <SeparatorMenuItem />
+                    <MenuItem fx:id="copyMenuItem" text="%menu.edit.copy" accelerator="Shortcut+C"
+                        onAction="#handleCopy" />
+                    <MenuItem text="%menu.edit.paste" accelerator="Shortcut+V" onAction="#handlePaste" />
                 </Menu>
                 <Menu text="%menu.view">
                     <MenuItem fx:id="zoomInMenuItem" text="%menu.view.zoomIn" accelerator="Shortcut+PLUS"
@@ -53,6 +65,7 @@
                         onAction="#handleOriginalSize" />
                     <SeparatorMenuItem />
                     <CheckMenuItem fx:id="gridMenuItem" text="%menu.view.grid" />
+                    <CheckMenuItem fx:id="libraryMenuItem" text="%menu.view.library" accelerator="F8" />
                     <CheckMenuItem fx:id="laboratoryMenuItem" text="%menu.view.laboratory" accelerator="F9" />
                     <SeparatorMenuItem />
                     <Menu text="%menu.view.engine">
@@ -65,6 +78,7 @@
             </MenuBar>
             <ToolBar>
                 <Button text="%tool.open" onAction="#handleOpen" />
+                <Button fx:id="saveButton" text="%tool.save" onAction="#handleSave" />
                 <Button fx:id="undoButton" text="%tool.undo" onAction="#handleUndo" />
                 <Button fx:id="redoButton" text="%tool.redo" onAction="#handleRedo" />
                 <Region HBox.hgrow="ALWAYS" />
@@ -77,7 +91,8 @@
         </VBox>
     </top>
     <center>
-        <SplitPane fx:id="splitPane" dividerPositions="0.7">
+        <SplitPane fx:id="splitPane" dividerPositions="0.22, 0.73">
+            <fx:include fx:id="libraryPane" source="LibraryView.fxml" SplitPane.resizableWithParent="false" />
             <StackPane>
                 <Label fx:id="emptyLabel" text="%empty.hint" styleClass="empty-label" />
                 <TabPane fx:id="tabPane" tabClosingPolicy="ALL_TABS" />

@@ -39,6 +39,8 @@
 
         <!-- Libraries -->
         <javafx.version>27.0.1.1</javafx.version>
+        <jakarta.json.version>2.1.3</jakarta.json.version>
+        <parsson.version>1.1.9</parsson.version>
         <junit.version>6.1.3</junit.version>
         <checkstyle.version>14.5.0</checkstyle.version>
 
@@ -68,9 +70,9 @@
         <!-- JVM options for tests, exec:exec and the packaged launcher (may be empty) -->
         <jvm.options>--enable-native-access=javafx.graphics --add-modules=jdk.incubator.vector</jvm.options>
         <!-- additional JVM options for the tests only (may be empty) -->
-        <test.jvm.options>-Dglass.platform=Headless -Dprism.order=sw</test.jvm.options>
+        <test.jvm.options>-Dglass.platform=Headless -Dprism.order=sw -Djava.util.prefs.PreferencesFactory=name.ulbricht.pixelmatrix.settings.InMemoryPreferencesFactory --add-opens name.ulbricht.pixelmatrix/name.ulbricht.pixelmatrix.settings=java.prefs</test.jvm.options>
         <!-- Modules for the runtime image: the main module plus service providers it needs -->
-        <jlink.modules>${main.module},jdk.incubator.vector,jdk.localedata</jlink.modules>
+        <jlink.modules>${main.module},org.eclipse.parsson,jdk.incubator.vector,jdk.localedata</jlink.modules>
         <!-- further jlink options; empty if jvm.options is empty -->
         <jlink.options>"--add-options=${jvm.options}"</jlink.options>
         <app.name>Pixel Matrix</app.name>
@@ -106,6 +108,18 @@
             <groupId>org.openjfx</groupId>
             <artifactId>javafx-fxml</artifactId>
             <version>${javafx.version}</version>
+        </dependency>
+        <!-- JSON files; parsson implements the API -->
+        <dependency>
+            <groupId>jakarta.json</groupId>
+            <artifactId>jakarta.json-api</artifactId>
+            <version>${jakarta.json.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>org.eclipse.parsson</groupId>
+            <artifactId>parsson</artifactId>
+            <version>${parsson.version}</version>
+            <scope>runtime</scope>
         </dependency>
 
         <dependency>
@@ -471,7 +485,7 @@
                             </execution>
                         </executions>
                     </plugin>
-                    <!-- The platform jars of the runtime dependencies (the plain JavaFX jars are empty). -->
+                    <!-- The runtime dependencies; of JavaFX the platform jars, as the plain ones are empty. -->
                     <plugin>
                         <groupId>org.apache.maven.plugins</groupId>
                         <artifactId>maven-dependency-plugin</artifactId>
@@ -484,7 +498,20 @@
                                 </goals>
                                 <configuration>
                                     <includeScope>runtime</includeScope>
+                                    <includeGroupIds>org.openjfx</includeGroupIds>
                                     <classifier>${javafx.platform}</classifier>
+                                    <outputDirectory>${project.build.directory}/modules</outputDirectory>
+                                </configuration>
+                            </execution>
+                            <execution>
+                                <id>copy-other-modules</id>
+                                <phase>package</phase>
+                                <goals>
+                                    <goal>copy-dependencies</goal>
+                                </goals>
+                                <configuration>
+                                    <includeScope>runtime</includeScope>
+                                    <excludeGroupIds>org.openjfx</excludeGroupIds>
                                     <outputDirectory>${project.build.directory}/modules</outputDirectory>
                                 </configuration>
                             </execution>

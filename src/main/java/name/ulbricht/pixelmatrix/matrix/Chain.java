@@ -40,6 +40,14 @@ public record Chain(List<Step> steps) {
         return changed(list -> list.add(index, step));
     }
 
+    /// {@return a copy of this chain with the steps of another one in between}
+    ///
+    /// @param index the position of the first new step, at most the number of steps
+    /// @param chain the new steps
+    public Chain inserted(final int index, final Chain chain) {
+        return changed(list -> list.addAll(index, chain.steps));
+    }
+
     /// {@return a copy of this chain without one of its steps}
     ///
     /// @param index the position of the step

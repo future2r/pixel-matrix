@@ -1,8 +1,10 @@
 /// Pixel Matrix: a laboratory for image matrices.
 ///
-/// The only runtime dependency besides the JDK is JavaFX.
+/// Besides the JDK, it needs JavaFX and an implementation of Jakarta JSON Processing at runtime.
 module name.ulbricht.pixelmatrix {
     requires java.desktop; // reads the image files
+    requires java.prefs;
+    requires jakarta.json;
     requires javafx.controls;
     requires javafx.fxml;
 

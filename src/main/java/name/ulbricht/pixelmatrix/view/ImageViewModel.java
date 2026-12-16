@@ -2,14 +2,22 @@ package name.ulbricht.pixelmatrix.view;
 
 import java.nio.file.Path;
 import java.util.Objects;
+import java.util.Optional;
 
+import javafx.beans.binding.Bindings;
+import javafx.beans.property.ObjectProperty;
 import javafx.beans.property.ReadOnlyBooleanProperty;
 import javafx.beans.property.ReadOnlyBooleanWrapper;
 import javafx.beans.property.ReadOnlyObjectProperty;
 import javafx.beans.property.ReadOnlyObjectWrapper;
+import javafx.beans.property.SimpleObjectProperty;
+import javafx.beans.value.ObservableValue;
 
+import name.ulbricht.pixelmatrix.Messages;
 import name.ulbricht.pixelmatrix.engine.Calculation;
 import name.ulbricht.pixelmatrix.engine.PixelImage;
+import name.ulbricht.pixelmatrix.image.ImageFormat;
+import name.ulbricht.pixelmatrix.matrix.Chain;
 import name.ulbricht.pixelmatrix.matrix.Step;
 
 /// The view model of an opened image: its chain of steps with the result, its visible part and the pixel under the
@@ -19,8 +27,12 @@ public final class ImageViewModel {
     /// The limit of the zoom that stands for a view that is not fitted.
     private static final double NOT_FITTED = 0;
 
+    private final String name;
     private final Path file;
     private final PixelImage original;
+    private final ObjectProperty<SaveTarget> saveTarget = new SimpleObjectProperty<>(this, "saveTarget");
+    private final ObjectProperty<Chain> savedChain = new SimpleObjectProperty<>(this, "savedChain", Chain.EMPTY);
+    private final ReadOnlyBooleanWrapper modified = new ReadOnlyBooleanWrapper(this, "modified");
     private final ReadOnlyObjectWrapper<Viewport> viewport;
     private final ReadOnlyObjectWrapper<Pixel> pointer = new ReadOnlyObjectWrapper<>(this, "pointer");
     /// While the view is fitted, it follows the size of the window up to this zoom. New images are not enlarged.
@@ -38,26 +50,76 @@ public final class ImageViewModel {
 
     /// Creates a view model without steps, whose view will be fitted to its size.
     ///
-    /// @param file  the file the image was read from
-    /// @param image the image as it was read
+    /// @param name       the name shown to the user until the result is saved
+    /// @param file       the file the image was read from, or `null`
+    /// @param image      the image as it was read
     /// @param calculator applies the chain
-    ImageViewModel(final Path file, final PixelImage image, final Calculator calculator) {
-        this.file = Objects.requireNonNull(file);
+    ImageViewModel(final String name, final Path file, final PixelImage image, final Calculator calculator) {
+        this.name = Objects.requireNonNull(name);
+        this.file = file;
         this.original = Objects.requireNonNull(image);
         this.calculator = calculator;
         this.output = new ReadOnlyObjectWrapper<>(this, "output", image);
         this.viewport = new ReadOnlyObjectWrapper<>(this, "viewport", Viewport.of(image.width(), image.height()));
+        this.modified.bind(Bindings.createBooleanBinding(
+                () -> !this.history.stateProperty().get().chain().equals(this.savedChain.get()),
+                this.history.stateProperty(), this.savedChain));
         this.history.stateProperty().subscribe(this::calculate);
     }
 
-    /// {@return the file the image was read from}
-    public Path getFile() {
-        return this.file;
+    /// {@return the file the image was read from; empty for samples and images from the clipboard}
+    public Optional<Path> getFile() {
+        return Optional.ofNullable(this.file);
     }
 
-    /// {@return the name shown to the user}
+    /// {@return the name shown to the user: that of the saved file, or else of the opened one}
     public String getName() {
-        return this.file.getFileName().toString();
+        return getSaveTarget().map(target -> target.file().getFileName().toString()).orElse(this.name);
+    }
+
+    /// {@return the name with a mark for unsaved changes}
+    public ObservableValue<String> titleText() {
+        return Bindings.createStringBinding(
+                () -> Messages.format(this.modified.get() ? "image.modified" : "image.unmodified", getName()),
+                this.modified, this.saveTarget);
+    }
+
+    /// {@return the path of the saved or opened file as text}
+    public ObservableValue<String> locationText() {
+        return this.saveTarget.map(SaveTarget::file).orElse(this.file)
+                .map(Path::toString).orElse(Messages.format("image.noFile"));
+    }
+
+    /// {@return a file name for the first save, different from that of the opened file}
+    public String getSuggestedFileName() {
+        final var extension = this.name.lastIndexOf('.');
+        final var base = this.file == null || extension <= 0 ? this.name : this.name.substring(0, extension);
+        return Messages.format("save.fileName", base) + "." + getSuggestedFormat().extensions().getFirst();
+    }
+
+    /// {@return the format of the saved or opened file if it can be written, or else PNG}
+    public ImageFormat getSuggestedFormat() {
+        return getSaveTarget().map(SaveTarget::format)
+                .or(() -> getFile().flatMap(ImageFormat::of)).orElse(ImageFormat.PNG);
+    }
+
+    /// {@return where the result was saved last, or empty}
+    public Optional<SaveTarget> getSaveTarget() {
+        return Optional.ofNullable(this.saveTarget.get());
+    }
+
+    /// {@return whether the chain has changed since the image was opened or saved}
+    public ReadOnlyBooleanProperty modifiedProperty() {
+        return this.modified.getReadOnlyProperty();
+    }
+
+    /// Remembers that the result has been saved.
+    ///
+    /// @param target where it was saved
+    /// @param saved  the chain of the saved result; the current one may be newer
+    void markSaved(final SaveTarget target, final Chain saved) {
+        this.savedChain.set(saved);
+        this.saveTarget.set(target);
     }
 
     /// {@return the image as it was read}

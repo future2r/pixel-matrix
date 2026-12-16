@@ -4,17 +4,21 @@ import java.awt.color.ColorSpace;
 import java.awt.image.BufferedImage;
 import java.awt.image.ColorConvertOp;
 import java.io.IOException;
+import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 
+import javax.imageio.IIOImage;
 import javax.imageio.ImageIO;
+import javax.imageio.ImageWriteParam;
 
 import name.ulbricht.pixelmatrix.engine.PixelImage;
+import name.ulbricht.pixelmatrix.util.AtomicFile;
 
-/// Reads image files in all formats of the JDK.
+/// Reads and writes image files in the formats of the JDK.
 public final class ImageFiles {
 
     private ImageFiles() {
@@ -93,5 +97,93 @@ public final class ImageFiles {
 
     private static int scale(final int value, final int maximum) {
         return (value * 255 + maximum / 2) / maximum;
+    }
+
+    /// Writes an image. Formats without transparency get it on white.
+    ///
+    /// @param image   the image
+    /// @param file    the file to create or replace; it stays unchanged if writing fails
+    /// @param format  the format
+    /// @param quality the quality from 0 to 1; only for JPEG
+    /// @throws IOException if the file cannot be written
+    public static void write(final PixelImage image, final Path file, final ImageFormat format, final double quality)
+            throws IOException {
+        final var content = switch (format) {
+            case PNG, TIFF, GIF -> toBufferedImage(image, hasTransparency(image));
+            case JPEG, BMP -> toBufferedImage(image, false);
+            case WBMP -> toBlackAndWhite(image);
+        };
+        AtomicFile.write(file, output -> write(content, output, format, quality));
+    }
+
+    private static void write(final BufferedImage image, final OutputStream output, final ImageFormat format,
+            final double quality) throws IOException {
+        final var writer = ImageIO.getImageWritersByFormatName(format.name()).next();
+        try (var stream = ImageIO.createImageOutputStream(output)) {
+            final var parameters = writer.getDefaultWriteParam();
+            if (format == ImageFormat.JPEG) {
+                parameters.setCompressionMode(ImageWriteParam.MODE_EXPLICIT);
+                parameters.setCompressionQuality((float) quality);
+            } else if (format == ImageFormat.GIF) {
+                // the JDK misplaces rows when it reads small interlaced images (JDK-8395707)
+                parameters.setProgressiveMode(ImageWriteParam.MODE_DISABLED);
+            } else if (format == ImageFormat.TIFF) {
+                parameters.setCompressionMode(ImageWriteParam.MODE_EXPLICIT);
+                parameters.setCompressionType("LZW");
+            }
+            writer.setOutput(stream);
+            writer.write(null, new IIOImage(image, null, null), parameters);
+        } finally {
+            writer.dispose();
+        }
+    }
+
+    /// {@return whether an image has pixels that are not completely opaque}
+    ///
+    /// @param image the image
+    public static boolean hasTransparency(final PixelImage image) {
+        for (var y = 0; y < image.height(); y++) {
+            for (var x = 0; x < image.width(); x++) {
+                if (image.argb(x, y) >>> 24 != 0xFF) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private static BufferedImage toBufferedImage(final PixelImage image, final boolean transparent) {
+        final var target = new BufferedImage(image.width(), image.height(),
+                transparent ? BufferedImage.TYPE_INT_ARGB : BufferedImage.TYPE_INT_RGB);
+        final var row = new int[image.width()];
+        for (var y = 0; y < image.height(); y++) {
+            for (var x = 0; x < image.width(); x++) {
+                row[x] = transparent ? image.argb(x, y) : onWhite(image.argb(x, y));
+            }
+            target.setRGB(0, y, image.width(), 1, row, 0, image.width());
+        }
+        return target;
+    }
+
+    private static BufferedImage toBlackAndWhite(final PixelImage image) {
+        final var target = new BufferedImage(image.width(), image.height(), BufferedImage.TYPE_BYTE_BINARY);
+        for (var y = 0; y < image.height(); y++) {
+            for (var x = 0; x < image.width(); x++) {
+                final var color = onWhite(image.argb(x, y));
+                final var brightness = 299 * (color >> 16 & 0xFF) + 587 * (color >> 8 & 0xFF) + 114 * (color & 0xFF);
+                target.getRaster().setSample(x, y, 0, brightness < 127_500 ? 0 : 1);
+            }
+        }
+        return target;
+    }
+
+    private static int onWhite(final int argb) {
+        final var alpha = argb >>> 24;
+        return alpha == 0xFF ? argb : 0xFF000000 | onWhite(argb >> 16 & 0xFF, alpha) << 16
+                | onWhite(argb >> 8 & 0xFF, alpha) << 8 | onWhite(argb & 0xFF, alpha);
+    }
+
+    private static int onWhite(final int value, final int alpha) {
+        return (value * alpha + 255 * (255 - alpha) + 127) / 255;
     }
 }

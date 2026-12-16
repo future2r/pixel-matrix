@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -17,21 +18,34 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import name.ulbricht.pixelmatrix.image.ImageFiles;
+import name.ulbricht.pixelmatrix.image.ImageFormat;
+import name.ulbricht.pixelmatrix.image.SampleImage;
 import name.ulbricht.pixelmatrix.image.UnsupportedImageException;
+import name.ulbricht.pixelmatrix.matrix.Chain;
+import name.ulbricht.pixelmatrix.matrix.ColorTransform;
+import name.ulbricht.pixelmatrix.matrix.Matrix;
+import name.ulbricht.pixelmatrix.settings.InMemoryPreferencesFactory;
 
 class MainViewModelTest {
+
+    private static final Chain INVERT = new Chain(
+            new ColorTransform(Matrix.of(-1, 0, 0, 0, -1, 0, 0, 0, -1), 255, 255, 255));
 
     @TempDir
     private Path folder;
     private final List<OpenFailure> failures = new ArrayList<>();
+    private final List<Optional<String>> saved = new ArrayList<>();
     private final List<Runnable> background = new ArrayList<>();
-    private final MainViewModel viewModel = new MainViewModel(this.background::add, Runnable::run, Runnable::run);
+    private MainViewModel viewModel;
     private Path first;
     private Path second;
     private Path third;
 
     @BeforeEach
     void writeImages() throws IOException {
+        InMemoryPreferencesFactory.reset();
+        this.viewModel = TestModels.create(this.folder, this.background::add, Runnable::run);
         this.first = TestImages.write(this.folder, "first.png", 8, 4);
         this.second = TestImages.write(this.folder, "second.png", 4, 4);
         this.third = TestImages.write(this.folder, "third.png", 2, 4);
@@ -150,7 +164,7 @@ class MainViewModelTest {
     @Test
     void theFolderOfTheLastFilesIsRemembered() {
         assertEquals(Optional.empty(), this.viewModel.getLastFolder());
-        open(this.first);
+        this.viewModel.rememberFolder(this.first);
         assertEquals(Optional.of(this.folder), this.viewModel.getLastFolder());
     }
 
@@ -167,6 +181,84 @@ class MainViewModelTest {
     private void open(final Path... files) {
         this.viewModel.open(List.of(files), this.failures::addAll);
         runBackground();
+    }
+
+    @Test
+    void savedImagesAreUnchangedAgain() throws IOException {
+        open(this.first);
+        final var image = this.viewModel.selectedProperty().get();
+        assertEquals("first edited.png", image.getSuggestedFileName());
+        assertEquals(List.of(), this.viewModel.getModifiedImages());
+        final var title = image.titleText();
+        this.viewModel.getChain().add(INVERT);
+        assertEquals("first.png *", title.getValue());
+        assertEquals(List.of(image), this.viewModel.getModifiedImages());
+
+        final var target = new SaveTarget(this.folder.resolve("result.bmp"), ImageFormat.BMP, 1);
+        final var loading = this.viewModel.loadingText();
+        this.viewModel.save(image, target, this.saved::add);
+        assertEquals("Saving…", loading.getValue());
+        // later changes are not part of the saved image
+        this.viewModel.getChain().addColor();
+        runBackground();
+        assertEquals("", loading.getValue());
+        assertEquals(List.of(Optional.empty()), this.saved);
+        assertEquals("result.bmp *", title.getValue());
+        assertEquals(target.file().toString(), image.locationText().getValue());
+        this.viewModel.undo();
+        assertEquals("result.bmp", title.getValue());
+        assertEquals(image.outputProperty().get().argb(3, 2), ImageFiles.read(target.file()).argb(3, 2));
+        assertEquals(target.file(), this.viewModel.getRecentFiles().getFirst());
+    }
+
+    @Test
+    void aFailedSaveKeepsTheWindowOpen() {
+        open(this.first);
+        this.viewModel.getChain().add(INVERT);
+        final var image = this.viewModel.selectedProperty().get();
+        final var closed = new ArrayList<String>();
+        this.viewModel.save(image,
+                new SaveTarget(this.folder.resolve("missing").resolve("a.png"), ImageFormat.PNG, 1), this.saved::add);
+        this.viewModel.afterSaving(() -> closed.add("closed"));
+        runBackground();
+        assertTrue(this.saved.getFirst().isPresent());
+        assertTrue(image.modifiedProperty().get());
+        assertEquals(Optional.empty(), image.getSaveTarget());
+        assertEquals(List.of(), closed);
+
+        this.viewModel.save(image, new SaveTarget(this.folder.resolve("a.png"), ImageFormat.PNG, 1), this.saved::add);
+        this.viewModel.afterSaving(() -> closed.add("closed"));
+        assertEquals(List.of(), closed);
+        runBackground();
+        assertEquals(List.of("closed"), closed);
+        this.viewModel.afterSaving(() -> closed.add("again"));
+        assertEquals(List.of("closed", "again"), closed);
+    }
+
+    @Test
+    void samplesAndPastedImagesHaveNoFile() {
+        this.viewModel.open(SampleImage.COLORS);
+        runBackground();
+        this.viewModel.paste(this.viewModel.selectedProperty().get().getOriginal());
+        this.viewModel.paste(this.viewModel.selectedProperty().get().getOriginal());
+        assertEquals(List.of("Colors", "Pasted image 1", "Pasted image 2"), names());
+        assertEquals("Pasted image 2 edited.png",
+                this.viewModel.selectedProperty().get().getSuggestedFileName());
+        assertEquals("Not saved yet", this.viewModel.selectedProperty().get().locationText().getValue());
+        assertEquals(List.of(), this.viewModel.getRecentFiles());
+    }
+
+    @Test
+    void recentFilesAreStored() throws IOException {
+        open(this.first, this.second, this.third);
+        open(this.first);
+        assertEquals(List.of(this.third, this.second, this.first), this.viewModel.getRecentFiles());
+        final var next = TestModels.create(this.folder);
+        assertEquals(this.viewModel.getRecentFiles(), next.getRecentFiles());
+        Files.delete(this.second);
+        next.open(List.of(this.second, this.first), this.failures::addAll);
+        assertEquals(List.of(this.first, this.third), next.getRecentFiles());
+        assertEquals(1, this.failures.size());
     }
 
     private void runBackground() {

@@ -1,12 +1,15 @@
 package name.ulbricht.pixelmatrix.view;
 
+import javafx.css.PseudoClass;
 import javafx.fxml.FXML;
 import javafx.scene.Node;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
+import javafx.scene.input.DragEvent;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
+import javafx.scene.input.TransferMode;
 import javafx.util.Subscription;
 
 import name.ulbricht.pixelmatrix.view.ChainViewModel.Row;
@@ -14,7 +17,10 @@ import name.ulbricht.pixelmatrix.view.ChainViewModel.Row;
 /// Binds the list of steps to the [ChainViewModel] and forwards the commands to it.
 final class ChainController {
 
+    private static final PseudoClass DROP_TARGET = PseudoClass.getPseudoClass("drop-target");
+
     private final ChainViewModel viewModel;
+    private final LibraryViewModel library;
 
     @FXML
     private Node addButton;
@@ -29,16 +35,24 @@ final class ChainController {
     @FXML
     private Node removeButton;
 
-    ChainController(final ChainViewModel viewModel) {
+    ChainController(final ChainViewModel viewModel, final LibraryViewModel library) {
         this.viewModel = viewModel;
+        this.library = library;
     }
 
     @FXML
     private void initialize() {
         this.stepList.setCellFactory(_ -> new StepCell());
         this.stepList.setItems(this.viewModel.getRows());
+        this.stepList.setOnDragOver(this::acceptPreset);
+        this.stepList.setOnDragDropped(event -> dropPreset(event, this.viewModel.getRows().size()));
         final var selection = this.stepList.getSelectionModel();
-        this.viewModel.selectedProperty().subscribe(index -> selection.clearAndSelect(index.intValue()));
+        this.viewModel.selectedProperty().subscribe(index -> {
+            if (selection.getSelectedIndex() != index.intValue()) {
+                selection.clearAndSelect(index.intValue());
+                this.stepList.scrollTo(index.intValue());
+            }
+        });
         selection.selectedIndexProperty().subscribe(index -> this.viewModel.select(index.intValue()));
 
         this.addButton.disableProperty().bind(this.viewModel.canAdd().not());
@@ -48,6 +62,21 @@ final class ChainController {
         this.removeButton.disableProperty().bind(this.viewModel.canEdit().not());
     }
 
+    private void acceptPreset(final DragEvent event) {
+        if (event.getDragboard().hasContent(LibraryController.PRESET) && this.viewModel.canAdd().get()) {
+            event.acceptTransferModes(TransferMode.COPY);
+            event.consume();
+        }
+    }
+
+    private void dropPreset(final DragEvent event, final int index) {
+        if (event.getDragboard().hasContent(LibraryController.PRESET)) {
+            this.library.getDragged().ifPresent(preset -> this.viewModel.insert(index, preset.chain()));
+            event.setDropCompleted(true);
+            event.consume();
+        }
+    }
+
     /// A step with its switch.
     private final class StepCell extends ListCell<Row> {
 
@@ -55,6 +84,14 @@ final class ChainController {
         private Subscription subscription = Subscription.EMPTY;
 
         StepCell() {
+            getStyleClass().add("step-cell");
+            setOnDragOver(event -> {
+                acceptPreset(event);
+                pseudoClassStateChanged(DROP_TARGET, event.isAccepted());
+            });
+            setOnDragExited(_ -> pseudoClassStateChanged(DROP_TARGET, false));
+            setOnDragDropped(event -> dropPreset(event,
+                    isEmpty() ? ChainController.this.viewModel.getRows().size() : getIndex()));
             this.enabledBox.setFocusTraversable(false);
             this.enabledBox.setOnAction(_ ->
                     ChainController.this.viewModel.setEnabled(getIndex(), this.enabledBox.isSelected()));

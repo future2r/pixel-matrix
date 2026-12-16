@@ -3,6 +3,7 @@ package name.ulbricht.pixelmatrix.view;
 import java.io.File;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.function.Consumer;
 import java.util.stream.Collectors;
 
 import javafx.beans.binding.BooleanExpression;
@@ -11,11 +12,11 @@ import javafx.fxml.FXML;
 import javafx.scene.Node;
 import javafx.scene.Parent;
 import javafx.scene.Scene;
-import javafx.scene.control.Alert;
 import javafx.scene.control.Alert.AlertType;
 import javafx.scene.control.Button;
 import javafx.scene.control.CheckMenuItem;
 import javafx.scene.control.Label;
+import javafx.scene.control.Menu;
 import javafx.scene.control.MenuItem;
 import javafx.scene.control.RadioMenuItem;
 import javafx.scene.control.Slider;
@@ -23,16 +24,20 @@ import javafx.scene.control.SplitPane;
 import javafx.scene.control.Tab;
 import javafx.scene.control.TabPane;
 import javafx.scene.control.Tooltip;
+import javafx.scene.input.Clipboard;
+import javafx.scene.input.ClipboardContent;
+import javafx.scene.input.DragEvent;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyCombination;
 import javafx.scene.input.KeyEvent;
-import javafx.stage.FileChooser;
+import javafx.scene.input.TransferMode;
 import javafx.stage.FileChooser.ExtensionFilter;
 import javafx.stage.Window;
 
 import name.ulbricht.pixelmatrix.Messages;
 import name.ulbricht.pixelmatrix.engine.EngineType;
 import name.ulbricht.pixelmatrix.image.ImageFiles;
+import name.ulbricht.pixelmatrix.image.SampleImage;
 
 /// Binds the controls of the main window to the [MainViewModel] and forwards the commands to it.
 public final class MainViewController {
@@ -50,6 +55,16 @@ public final class MainViewController {
     private TabPane tabPane;
     @FXML
     private Label emptyLabel;
+    @FXML
+    private MenuItem saveMenuItem;
+    @FXML
+    private MenuItem saveAsMenuItem;
+    @FXML
+    private MenuItem copyMenuItem;
+    @FXML
+    private Menu recentMenu;
+    @FXML
+    private Menu samplesMenu;
     @FXML
     private MenuItem closeMenuItem;
     @FXML
@@ -69,9 +84,13 @@ public final class MainViewController {
     @FXML
     private CheckMenuItem laboratoryMenuItem;
     @FXML
+    private CheckMenuItem libraryMenuItem;
+    @FXML
     private RadioMenuItem javaMenuItem;
     @FXML
     private RadioMenuItem vectorMenuItem;
+    @FXML
+    private Button saveButton;
     @FXML
     private Button undoButton;
     @FXML
@@ -82,6 +101,8 @@ public final class MainViewController {
     private SplitPane splitPane;
     @FXML
     private Node laboratoryPane;
+    @FXML
+    private Node libraryPane;
     @FXML
     private Label sizeLabel;
     @FXML
@@ -98,6 +119,7 @@ public final class MainViewController {
     private Slider zoomSlider;
     @FXML
     private Label zoomLabel;
+    private Dialogs dialogs;
 
     /// Creates the controller; used by [MainView].
     ///
@@ -110,6 +132,7 @@ public final class MainViewController {
     private void initialize() {
         initializeTabs();
         initializeMenu();
+        initializeFiles();
         initializeEngines();
         initializeLaboratory();
         initializeStatusBar();
@@ -138,13 +161,16 @@ public final class MainViewController {
     }
 
     private Tab createTab(final ImageViewModel image) {
-        final var tab = new Tab(image.getName());
+        final var tab = new Tab();
+        tab.textProperty().bind(image.titleText());
         tab.setUserData(image);
-        tab.setTooltip(new Tooltip(image.getFile().toString()));
+        final var tooltip = new Tooltip();
+        tooltip.textProperty().bind(image.locationText());
+        tab.setTooltip(tooltip);
         tab.setOnCloseRequest(event -> {
-            // the tab disappears together with its image
+            // the tab disappears together with its image, if it does
             event.consume();
-            this.viewModel.close(image);
+            close(image);
         });
         return tab;
     }
@@ -163,8 +189,10 @@ public final class MainViewController {
 
     private void initializeMenu() {
         final var nothingOpen = this.viewModel.selectedProperty().isNull();
-        List.of(this.closeMenuItem, this.zoomInMenuItem, this.zoomOutMenuItem, this.fitMenuItem,
+        List.of(this.saveMenuItem, this.saveAsMenuItem, this.copyMenuItem, this.closeMenuItem,
+                this.zoomInMenuItem, this.zoomOutMenuItem, this.fitMenuItem,
                 this.originalSizeMenuItem).forEach(item -> item.disableProperty().bind(nothingOpen));
+        this.saveButton.disableProperty().bind(nothingOpen);
         this.gridMenuItem.selectedProperty().bindBidirectional(this.viewModel.gridVisibleProperty());
     }
 
@@ -180,16 +208,13 @@ public final class MainViewController {
     }
 
     private void initializeLaboratory() {
-        final var visible = this.viewModel.laboratoryVisibleProperty();
-        this.laboratoryMenuItem.selectedProperty().bindBidirectional(visible);
-        visible.subscribe(shown -> {
-            final var items = this.splitPane.getItems();
-            if (!shown) {
-                items.remove(this.laboratoryPane);
-            } else if (!items.contains(this.laboratoryPane)) {
-                items.add(this.laboratoryPane);
-            }
-        });
+        final var items = this.splitPane.getItems();
+        final var laboratoryVisible = this.viewModel.laboratoryVisibleProperty();
+        this.laboratoryMenuItem.selectedProperty().bindBidirectional(laboratoryVisible);
+        laboratoryVisible.subscribe(shown -> showSide(this.laboratoryPane, shown, items.size()));
+        final var libraryVisible = this.viewModel.libraryVisibleProperty();
+        this.libraryMenuItem.selectedProperty().bindBidirectional(libraryVisible);
+        libraryVisible.subscribe(shown -> showSide(this.libraryPane, shown, 0));
         final var canUndo = BooleanExpression.booleanExpression(this.viewModel.canUndo());
         this.undoMenuItem.disableProperty().bind(canUndo.not());
         this.undoButton.disableProperty().bind(canUndo.not());
@@ -197,6 +222,15 @@ public final class MainViewController {
         this.redoMenuItem.disableProperty().bind(canRedo.not());
         this.redoButton.disableProperty().bind(canRedo.not());
         this.originalButton.armedProperty().subscribe(this.viewModel.originalVisibleProperty()::set);
+    }
+
+    private void showSide(final Node side, final boolean shown, final int index) {
+        final var items = this.splitPane.getItems();
+        if (!shown) {
+            items.remove(side);
+        } else if (!items.contains(side)) {
+            items.add(index, side);
+        }
     }
 
     private void initializeKeys() {
@@ -246,37 +280,177 @@ public final class MainViewController {
         this.zoomSlider.valueProperty().bindBidirectional(this.viewModel.zoomLevelProperty());
     }
 
-    @FXML
-    private void handleOpen() {
-        final var chooser = new FileChooser();
-        chooser.setTitle(Messages.format("open.title"));
-        chooser.getExtensionFilters().setAll(
-                new ExtensionFilter(Messages.format("open.images"),
-                        ImageFiles.readableExtensions().stream().map(extension -> "*." + extension).toList()),
-                new ExtensionFilter(Messages.format("open.allFiles"), "*.*"));
-        // the dialog does not open with a folder that is gone
-        this.viewModel.getLastFolder().map(Path::toFile).filter(File::isDirectory)
-                .ifPresent(chooser::setInitialDirectory);
-        final var files = chooser.showOpenMultipleDialog(this.rootPane.getScene().getWindow());
-        if (files != null) {
-            this.viewModel.open(files.stream().map(File::toPath).toList(), this::showFailures);
+    private void initializeFiles() {
+        this.dialogs = new Dialogs(this.rootPane);
+        for (final var sample : SampleImage.values()) {
+            final var item = new MenuItem(Messages.format("sample." + sample));
+            item.setOnAction(_ -> this.viewModel.open(sample));
+            this.samplesMenu.getItems().add(item);
+        }
+        this.viewModel.getRecentFiles().addListener((ListChangeListener<Path>) _ -> showRecentFiles());
+        showRecentFiles();
+
+        this.rootPane.setOnDragOver(event -> {
+            if (event.getDragboard().hasFiles() || isPresetOverImage(event)) {
+                event.acceptTransferModes(TransferMode.COPY);
+                event.consume();
+            }
+        });
+        this.rootPane.setOnDragDropped(this::handleDrop);
+        this.rootPane.sceneProperty().flatMap(Scene::windowProperty).subscribe(window -> {
+            if (window != null) {
+                window.setOnCloseRequest(event -> {
+                    // hides the window itself, perhaps later
+                    event.consume();
+                    handleExit();
+                });
+            }
+        });
+    }
+
+    private void showRecentFiles() {
+        this.recentMenu.getItems().setAll(this.viewModel.getRecentFiles().stream().map(file -> {
+            final var item = new MenuItem(file.toString());
+            item.setMnemonicParsing(false);
+            item.setOnAction(_ -> open(List.of(file)));
+            return item;
+        }).toList());
+        this.recentMenu.setDisable(this.viewModel.getRecentFiles().isEmpty());
+    }
+
+    private boolean isPresetOverImage(final DragEvent event) {
+        return event.getDragboard().hasContent(LibraryController.PRESET)
+                && this.imagePane.getScene() != null
+                && this.imagePane.contains(this.imagePane.sceneToLocal(event.getSceneX(), event.getSceneY()));
+    }
+
+    private void handleDrop(final DragEvent event) {
+        if (event.getDragboard().hasFiles()) {
+            open(event.getDragboard().getFiles().stream().map(File::toPath).toList());
+            event.setDropCompleted(true);
+            event.consume();
+        } else if (isPresetOverImage(event)) {
+            this.viewModel.getLibrary().getDragged().ifPresent(this.viewModel.getLibrary()::add);
+            event.setDropCompleted(true);
+            event.consume();
         }
     }
 
-    private void showFailures(final List<OpenFailure> failures) {
-        final var alert = new Alert(AlertType.ERROR,
-                failures.stream().map(OpenFailure::message).collect(Collectors.joining("\n")));
-        alert.initOwner(this.rootPane.getScene().getWindow());
-        alert.setTitle(Messages.format("open.failed.title"));
-        alert.setHeaderText(Messages.format("open.failed.header", failures.size()));
-        alert.show();
+    @FXML
+    private void handleOpen() {
+        final var chooser = this.dialogs.createFileChooser(Messages.format("open.title"),
+                this.viewModel.getLastFolder(),
+                new ExtensionFilter(Messages.format("open.images"), Dialogs.patterns(ImageFiles.readableExtensions())),
+                new ExtensionFilter(Messages.format("open.allFiles"), "*.*"));
+        final var files = chooser.showOpenMultipleDialog(this.rootPane.getScene().getWindow());
+        if (files != null) {
+            this.viewModel.rememberFolder(files.getFirst().toPath());
+            open(files.stream().map(File::toPath).toList());
+        }
+    }
+
+    private void open(final List<Path> files) {
+        this.viewModel.open(files, failures -> this.dialogs.show(AlertType.ERROR,
+                Messages.format("open.failed.title"), Messages.format("open.failed.header", failures.size()),
+                failures.stream().map(OpenFailure::message).collect(Collectors.joining("\n"))));
+    }
+
+    @FXML
+    private void handleSave() {
+        withSelected(image -> save(image, () -> { }));
+    }
+
+    @FXML
+    private void handleSaveAs() {
+        withSelected(image -> saveAs(image, () -> { }));
+    }
+
+    private void withSelected(final Consumer<ImageViewModel> action) {
+        final var image = this.viewModel.selectedProperty().get();
+        if (image != null) {
+            action.accept(image);
+        }
+    }
+
+    /// Saves an image. The first time, the user selects a file, so that the original is not overwritten by accident.
+    private void save(final ImageViewModel image, final Runnable onSaved) {
+        image.getSaveTarget().ifPresentOrElse(target -> write(image, target, onSaved), () -> saveAs(image, onSaved));
+    }
+
+    private void saveAs(final ImageViewModel image, final Runnable onSaved) {
+        this.dialogs.askSaveTarget(image, this.viewModel.getLastFolder()).ifPresent(target -> {
+            this.viewModel.rememberFolder(target.file());
+            write(image, target, onSaved);
+        });
+    }
+
+    private void write(final ImageViewModel image, final SaveTarget target, final Runnable onSaved) {
+        this.viewModel.save(image, target, failure -> failure.ifPresentOrElse(
+                message -> this.dialogs.show(AlertType.ERROR, Messages.format("save.title"),
+                        Messages.format("save.failed.header"), message),
+                onSaved));
     }
 
     @FXML
     private void handleClose() {
-        this.viewModel.closeSelected();
+        withSelected(this::close);
     }
 
+    private void close(final ImageViewModel image) {
+        final var modified = image.modifiedProperty().get() ? List.of(image) : List.<ImageViewModel>of();
+        askUnsaved(modified, () -> this.viewModel.close(image));
+    }
+
+    @FXML
+    private void handleExit() {
+        askUnsaved(this.viewModel.getModifiedImages(), () ->
+                this.viewModel.afterSaving(() -> this.rootPane.getScene().getWindow().hide()));
+    }
+
+    /// Asks about the changes of images, one after the other.
+    ///
+    /// @param images the images with changes
+    /// @param action runs after all of them have been saved or given up; not at all if the user cancels
+    private void askUnsaved(final List<ImageViewModel> images, final Runnable action) {
+        if (images.isEmpty()) {
+            action.run();
+            return;
+        }
+        final var image = images.getFirst();
+        final Runnable next = () -> askUnsaved(images.subList(1, images.size()), action);
+        this.viewModel.selectedProperty().set(image);
+        final Runnable reaction = switch (this.dialogs.askUnsaved(image.getName())) {
+            case SAVE -> () -> save(image, next);
+            case DISCARD -> next;
+            case CANCEL -> () -> { };
+        };
+        reaction.run();
+    }
+
+    @FXML
+    private void handleCopy() {
+        final var picture = this.viewModel.picture().getValue();
+        if (picture != null) {
+            final var content = new ClipboardContent();
+            content.putImage(ImageExchange.toFx(picture));
+            Clipboard.getSystemClipboard().setContent(content);
+        }
+    }
+
+    @FXML
+    private void handlePaste() {
+        final var clipboard = Clipboard.getSystemClipboard();
+        // a copied file may come with an icon as its image
+        final var image = clipboard.hasFiles() ? null : clipboard.getImage();
+        if (clipboard.hasFiles()) {
+            open(clipboard.getFiles().stream().map(File::toPath).toList());
+        } else if (image != null) {
+            this.viewModel.paste(ImageExchange.fromFx(image));
+        } else {
+            this.dialogs.show(AlertType.INFORMATION, Messages.format("paste.title"), null,
+                    Messages.format("paste.nothing"));
+        }
+    }
 
     @FXML
     private void handleUndo() {
@@ -286,10 +460,6 @@ public final class MainViewController {
     @FXML
     private void handleRedo() {
         this.viewModel.redo();
-    }
-    @FXML
-    private void handleExit() {
-        this.rootPane.getScene().getWindow().hide();
     }
 
     @FXML

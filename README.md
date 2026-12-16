@@ -3,7 +3,8 @@
 A desktop laboratory for image matrices, built with Java 27 and JavaFX 27: stack convolution and color matrices on
 an image, change any number and see the effect.
 
-**Current state:** images can be opened in tabs and changed with a chain of steps. Presets and saving are still to come.
+**Current state:** images can be opened in tabs, changed with a chain of steps or with presets, and saved. Color schemes
+and stored window settings are still to come.
 
 ## Matrices
 
@@ -16,7 +17,44 @@ an image, change any number and see the effect.
 The matrix lies on the pixels exactly as written; it is not mirrored first. Each result is limited to 0–255, mixed
 with the input according to the strength of the step, and rounded before the next step uses it. Alpha never changes.
 
-Images are read from PNG, JPEG, GIF, BMP, TIFF and WBMP files.
+## Files
+
+- PNG, JPEG, GIF, BMP, TIFF and WBMP files are opened with the dialog, by dropping them on the window or from the list
+  of the last ten files. The clipboard and three samples in the File menu are further sources.
+- Saving writes the result of the chain in one of the same formats. The first time, a file name is asked for, so the
+  original is not overwritten by accident.
+- JPEG and BMP put transparent images on white. GIF keeps at most 256 colors, WBMP only black and white.
+
+## Library
+
+Presets are ready-made steps and chains: blur, sharpen, edges, colors, pencil drawing and more. Each one shows its
+effect on a small copy of the current image, so matrices reach further there than in the full size. A double click,
+`Enter` or dragging adds a preset to the chain.
+
+Own presets are steps or chains of the current image, one JSON file each in `%APPDATA%\Pixel Matrix` (Windows),
+`~/Library/Application Support/Pixel Matrix` (macOS) or `~/.config/pixel-matrix` (Linux). They can be exported and
+imported:
+
+```json
+{
+  "format": 1,
+  "name": "Soft",
+  "steps": [
+    {
+      "type": "convolution",
+      "matrix": [[1, 2, 1], [2, 4, 2], [1, 2, 1]],
+      "divisor": "auto",
+      "offset": 0,
+      "edge": "repeat",
+      "strength": 0.5,
+      "enabled": true
+    }
+  ]
+}
+```
+
+A `gradient` has the matrices `horizontal` and `vertical` and a number as `divisor`; a `color` step has a 3×3 `matrix`
+and three numbers as `offset`. Numbers may also be fractions as text, such as `"1/9"`.
 
 ## Laboratory
 
@@ -34,7 +72,9 @@ Images are read from PNG, JPEG, GIF, BMP, TIFF and WBMP files.
 | Hold `Space` | show the original; not while a text field or a button has the focus |
 | `Ctrl+Z`, `Ctrl+Y` | undo, redo |
 | `Ctrl++`, `Ctrl+-`, `Ctrl+0`, `Ctrl+1` | zoom in, out, fit to window, 100 % |
-| `F9` | show or hide the laboratory |
+| `Ctrl+O`, `Ctrl+S`, `Ctrl+Shift+S`, `Ctrl+W` | open, save, save as, close the tab |
+| `Ctrl+C`, `Ctrl+V` | copy the result, open the image from the clipboard; in text fields they work on the text |
+| `F8`, `F9` | show or hide the library, the laboratory |
 
 The engine is selected in the View menu; the status bar shows the time of the last calculation.
 

@@ -18,7 +18,7 @@ class ArchitectureTest {
     private static final Path SOURCES = Path.of("src/main/java/name/ulbricht/pixelmatrix");
 
     @ParameterizedTest
-    @ValueSource(strings = {"matrix", "engine", "image"})
+    @ValueSource(strings = {"matrix", "engine", "image", "preset", "settings", "util"})
     void calculationDoesNotKnowJavaFx(final String folder) throws IOException {
         assertFalse(filesWith(SOURCES.resolve(folder), "package ").isEmpty());
         assertEquals(List.of(), filesWith(SOURCES.resolve(folder), "javafx."));
@@ -27,6 +27,11 @@ class ArchitectureTest {
     @Test
     void onlyTheVectorEngineUsesTheVectorApi() throws IOException {
         assertEquals(List.of("VectorEngine.java"), filesWith(SOURCES, "import jdk.incubator.vector"));
+    }
+
+    @Test
+    void onlyOneClassUsesTheJsonLibrary() throws IOException {
+        assertEquals(List.of("PresetJson.java"), filesWith(SOURCES, "import jakarta.json"));
     }
 
     private static List<String> filesWith(final Path folder, final String text) throws IOException {

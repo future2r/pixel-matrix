@@ -1,22 +1,26 @@
 package name.ulbricht.pixelmatrix.view;
 
 import java.io.IOException;
+import java.nio.file.AccessDeniedException;
+import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
-import java.util.concurrent.Executor;
-import java.util.concurrent.Executors;
 import java.util.function.Consumer;
 
-import javafx.application.Platform;
+import javafx.beans.binding.Bindings;
 import javafx.beans.property.BooleanProperty;
 import javafx.beans.property.DoubleProperty;
+import javafx.beans.property.IntegerProperty;
 import javafx.beans.property.ObjectProperty;
 import javafx.beans.property.ReadOnlyIntegerProperty;
 import javafx.beans.property.ReadOnlyIntegerWrapper;
 import javafx.beans.property.SimpleBooleanProperty;
 import javafx.beans.property.SimpleDoubleProperty;
+import javafx.beans.property.SimpleIntegerProperty;
 import javafx.beans.property.SimpleObjectProperty;
 import javafx.beans.value.ObservableValue;
 import javafx.collections.FXCollections;
@@ -27,7 +31,11 @@ import name.ulbricht.pixelmatrix.engine.Calculation;
 import name.ulbricht.pixelmatrix.engine.EngineType;
 import name.ulbricht.pixelmatrix.engine.PixelImage;
 import name.ulbricht.pixelmatrix.image.ImageFiles;
+import name.ulbricht.pixelmatrix.image.SampleImage;
+import name.ulbricht.pixelmatrix.matrix.Chain;
 import name.ulbricht.pixelmatrix.matrix.Step;
+import name.ulbricht.pixelmatrix.preset.PresetLibrary;
+import name.ulbricht.pixelmatrix.settings.Settings;
 
 /// The state of the main window: the opened images and the settings of their view.
 ///
@@ -42,8 +50,8 @@ public final class MainViewModel {
 
     private static final double ZOOM_STEP = 1.25;
 
-    private final Executor background;
-    private final Executor userInterface;
+    private final Threads threads;
+    private final Settings settings;
     private final ObservableList<ImageViewModel> images = FXCollections.observableArrayList();
     private final ObservableList<ImageViewModel> readOnlyImages =
             FXCollections.unmodifiableObservableList(this.images);
@@ -57,22 +65,32 @@ public final class MainViewModel {
     private final StepViewModel step = new StepViewModel(this.selected);
     private final LensViewModel lens = new LensViewModel(this.selected);
     private final DoubleProperty zoomLevel = new SimpleDoubleProperty(this, "zoomLevel");
-    private Path lastFolder;
+    private final LibraryViewModel library;
+    private final ObservableList<Path> recentFiles = FXCollections.observableArrayList();
+    private final ObservableList<Path> readOnlyRecentFiles =
+            FXCollections.unmodifiableObservableList(this.recentFiles);
+    private final BooleanProperty libraryVisible = new SimpleBooleanProperty(this, "libraryVisible", true);
+    private final IntegerProperty saving = new SimpleIntegerProperty(this, "saving");
+    /// What waits for the end of saving, or `null`.
+    private Runnable afterSaving;
+    private int pastedImages;
 
-    /// Creates a view model that reads files and calculates in the background.
+    /// Creates a view model with the settings and presets of the user.
     public MainViewModel() {
-        this(singleThread("image-reader"), singleThread("calculator"), Platform::runLater);
+        this(Threads.create(), new Settings(), new PresetLibrary(PresetLibrary.defaultFolder()));
     }
 
     /// Creates a view model.
     ///
-    /// @param background    reads the files, one after the other
-    /// @param calculation   applies the chains, one after the other
-    /// @param userInterface runs changes of the state on the JavaFX thread
-    MainViewModel(final Executor background, final Executor calculation, final Executor userInterface) {
-        this.background = background;
-        this.userInterface = userInterface;
-        this.calculator = new Calculator(calculation, userInterface);
+    /// @param threads  where the work is done
+    /// @param settings the stored settings
+    /// @param presets  the presets of the user
+    MainViewModel(final Threads threads, final Settings settings, final PresetLibrary presets) {
+        this.threads = threads;
+        this.settings = settings;
+        this.recentFiles.setAll(settings.getRecentFiles());
+        this.calculator = new Calculator(threads.calculation(), threads.userInterface());
+        this.library = new LibraryViewModel(this.selected, this.chain, presets, threads);
         this.calculator.engineTypeProperty().subscribe(_ -> this.images.forEach(ImageViewModel::calculate));
         this.selected.flatMap(ImageViewModel::viewportProperty)
                 .subscribe(viewport -> this.zoomLevel.set(viewport == null ? 0 : toLevel(viewport.zoom())));
@@ -104,16 +122,13 @@ public final class MainViewModel {
     /// @param files     the files
     /// @param onFailure receives the files that could not be opened, if there are any, after all have been tried
     public void open(final List<Path> files, final Consumer<List<OpenFailure>> onFailure) {
-        if (!files.isEmpty()) {
-            this.lastFolder = files.getFirst().toAbsolutePath().getParent();
-        }
         final var missing = files.stream()
                 .map(file -> file.toAbsolutePath().normalize())
                 .distinct()
                 .filter(file -> !select(file))
                 .toList();
         this.loading.set(this.loading.get() + missing.size());
-        this.background.execute(() -> read(missing, onFailure));
+        this.threads.files().execute(() -> read(missing, onFailure));
     }
 
     private void read(final List<Path> files, final Consumer<List<OpenFailure>> onFailure) {
@@ -121,31 +136,144 @@ public final class MainViewModel {
         for (final var file : files) {
             try {
                 final var image = ImageFiles.read(file);
-                this.userInterface.execute(() -> add(file, image));
+                this.threads.userInterface().execute(() -> add(file, image));
             } catch (final IOException | OutOfMemoryError e) {
                 failures.add(new OpenFailure(file, e));
+                if (e instanceof NoSuchFileException) {
+                    this.threads.userInterface().execute(() -> forget(file));
+                }
             } finally {
-                this.userInterface.execute(() -> this.loading.set(this.loading.get() - 1));
+                this.threads.userInterface().execute(() -> this.loading.set(this.loading.get() - 1));
             }
         }
         if (!failures.isEmpty()) {
-            this.userInterface.execute(() -> onFailure.accept(List.copyOf(failures)));
+            this.threads.userInterface().execute(() -> onFailure.accept(List.copyOf(failures)));
         }
     }
 
     private void add(final Path file, final PixelImage original) {
+        remember(file);
         // the same file may have been opened twice in quick succession
         if (!select(file)) {
-            final var image = new ImageViewModel(file, original, this.calculator);
-            this.images.add(image);
-            this.selected.set(image);
+            add(new ImageViewModel(file.getFileName().toString(), file, original, this.calculator));
         }
     }
 
+    private void add(final ImageViewModel image) {
+        this.images.add(image);
+        this.selected.set(image);
+    }
+
     private boolean select(final Path file) {
-        final var open = this.images.stream().filter(image -> image.getFile().equals(file)).findFirst();
+        final var open = this.images.stream().filter(image -> image.getFile().equals(Optional.of(file))).findFirst();
         open.ifPresent(this.selected::set);
         return open.isPresent();
+    }
+
+    /// Opens a sample image, which is drawn in the background.
+    ///
+    /// @param sample the sample
+    public void open(final SampleImage sample) {
+        this.loading.set(this.loading.get() + 1);
+        this.threads.files().execute(() -> {
+            final var image = sample.create();
+            this.threads.userInterface().execute(() -> {
+                this.loading.set(this.loading.get() - 1);
+                add(new ImageViewModel(Messages.format("sample." + sample), null, image, this.calculator));
+            });
+        });
+    }
+
+    /// Opens an image from the clipboard.
+    ///
+    /// @param image the image
+    public void paste(final PixelImage image) {
+        this.pastedImages++;
+        add(new ImageViewModel(Messages.format("image.pasted", this.pastedImages), null, image, this.calculator));
+    }
+
+    /// {@return the files opened or saved last, the newest one first, unmodifiable}
+    public ObservableList<Path> getRecentFiles() {
+        return this.readOnlyRecentFiles;
+    }
+
+    private void remember(final Path file) {
+        this.recentFiles.remove(file);
+        this.recentFiles.addFirst(file);
+        if (this.recentFiles.size() > Settings.MAX_RECENT_FILES) {
+            this.recentFiles.removeLast();
+        }
+        this.settings.setRecentFiles(this.recentFiles);
+    }
+
+    private void forget(final Path file) {
+        this.recentFiles.remove(file);
+        this.settings.setRecentFiles(this.recentFiles);
+    }
+
+    /// Saves the result of an image in the background, with its current chain.
+    ///
+    /// @param image    the image
+    /// @param target   where and how to save it
+    /// @param onResult receives the message of a failure, or empty if the image has been saved
+    public void save(final ImageViewModel image, final SaveTarget target,
+            final Consumer<Optional<String>> onResult) {
+        final var saved = image.getChain().chain();
+        final var calculation = image.calculationProperty().get();
+        final var type = engineTypeProperty().get();
+        this.saving.set(this.saving.get() + 1);
+        this.threads.files().execute(() -> {
+            final var failure = write(image.getOriginal(), saved, calculation, type, target);
+            this.threads.userInterface().execute(() -> {
+                this.saving.set(this.saving.get() - 1);
+                if (failure.isEmpty()) {
+                    image.markSaved(target, saved);
+                    remember(target.file());
+                } else {
+                    this.afterSaving = null;
+                }
+                onResult.accept(failure);
+                if (this.saving.get() == 0 && this.afterSaving != null) {
+                    final var action = this.afterSaving;
+                    this.afterSaving = null;
+                    action.run();
+                }
+            });
+        });
+    }
+
+    private static Optional<String> write(final PixelImage original, final Chain chain,
+            final Calculation calculation, final EngineType type, final SaveTarget target) {
+        try {
+            // the calculation may be behind the chain
+            final var result = calculation != null && calculation.chain().equals(chain) ? calculation.output()
+                    : type.create().apply(chain, original);
+            ImageFiles.write(result, target.file(), target.format(), target.quality());
+            return Optional.empty();
+        } catch (AccessDeniedException _) {
+            return Optional.of(Messages.format("save.failed.denied", target.file()));
+        } catch (OutOfMemoryError _) {
+            return Optional.of(Messages.format("save.failed.memory", target.file()));
+        } catch (final IOException e) {
+            return Optional.of(Messages.format("save.failed.other", target.file(), e.getMessage()));
+        }
+    }
+
+    /// Runs an action as soon as no image is being saved; not at all if saving fails.
+    ///
+    /// @param action the action, such as closing the window
+    public void afterSaving(final Runnable action) {
+        if (this.saving.get() == 0) {
+            action.run();
+        } else {
+            this.afterSaving = action;
+        }
+    }
+
+    /// {@return the images with changes that are not saved, the one in the front first}
+    public List<ImageViewModel> getModifiedImages() {
+        return this.images.stream().filter(image -> image.modifiedProperty().get())
+                .sorted(Comparator.comparing(image -> image != this.selected.get())).toList();
     }
 
     /// Closes an image. If it was in the front, its neighbor takes its place.
@@ -168,9 +296,19 @@ public final class MainViewModel {
         withSelected(this::close);
     }
 
-    /// {@return the folder of the files opened last, or empty}
+    /// {@return the folder used last in a file dialog, if it still exists}
     public Optional<Path> getLastFolder() {
-        return Optional.ofNullable(this.lastFolder);
+        return this.settings.getLastFolder().filter(Files::isDirectory);
+    }
+
+    /// Remembers the folder of a file selected in a file dialog.
+    ///
+    /// @param file the file
+    public void rememberFolder(final Path file) {
+        final var folder = file.toAbsolutePath().getParent();
+        if (folder != null) {
+            this.settings.setLastFolder(folder);
+        }
     }
 
     /// {@return the zoom of the image in the front as a power of 2: 0 is 100 %, 1 is 200 %, -1 is 50 %}
@@ -249,13 +387,14 @@ public final class MainViewModel {
                 .map(viewport -> Messages.format("status.zoomValue", viewport.zoom())).orElse("");
     }
 
-    /// {@return a note about the files that are still being read as text, empty if there are none}
+    /// {@return a note about the files that are still being read or written as text, empty if there are none}
     public ObservableValue<String> loadingText() {
-        return this.loading.map(count -> count.intValue() == 0 ? "" : Messages.format("status.loading", count));
-    }
-
-    private static Executor singleThread(final String name) {
-        return Executors.newSingleThreadExecutor(Thread.ofPlatform().name(name).daemon().factory());
+        return Bindings.createStringBinding(() -> {
+            if (this.saving.get() > 0) {
+                return Messages.format("status.saving");
+            }
+            return this.loading.get() == 0 ? "" : Messages.format("status.loading", this.loading.get());
+        }, this.saving, this.loading);
     }
 
     /// {@return the picture to show: the result or the original of the image in the front, `null` without an image}
@@ -281,6 +420,15 @@ public final class MainViewModel {
     /// {@return the engine that applies the chains}
     public ObjectProperty<EngineType> engineTypeProperty() {
         return this.calculator.engineTypeProperty();
+    }
+
+    /// {@return whether the library of presets is shown}
+    public BooleanProperty libraryVisibleProperty() {
+        return this.libraryVisible;
+    }
+
+    LibraryViewModel getLibrary() {
+        return this.library;
     }
 
     ChainViewModel getChain() {

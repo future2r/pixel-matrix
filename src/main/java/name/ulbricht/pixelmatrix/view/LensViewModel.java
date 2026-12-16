@@ -18,6 +18,7 @@ import name.ulbricht.pixelmatrix.engine.PixelTrace;
 import name.ulbricht.pixelmatrix.matrix.ColorTransform;
 import name.ulbricht.pixelmatrix.matrix.Convolution;
 import name.ulbricht.pixelmatrix.matrix.Gradient;
+import name.ulbricht.pixelmatrix.matrix.NumberText;
 import name.ulbricht.pixelmatrix.matrix.Step;
 
 /// The view model of the pixel lens, which explains how the selected step calculates one pixel.

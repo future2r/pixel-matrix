@@ -120,3 +120,28 @@
     -fx-border-color: #ff7a00;
     -fx-border-width: 2;
 }
+
+.library {
+    -fx-spacing: 0.5em;
+    -fx-padding: 0.7em;
+    -fx-min-width: 15em;
+    -fx-pref-width: 19em;
+}
+
+.library-heading {
+    -fx-font-weight: bold;
+}
+
+.library-note {
+    -fx-wrap-text: true;
+    -fx-pref-width: 0;
+}
+
+.library .tree-cell {
+    -fx-graphic-text-gap: 0.7em;
+}
+
+.step-cell:drop-target {
+    -fx-border-color: #ff7a00 transparent transparent transparent;
+    -fx-border-width: 2 0 0 0;
+}

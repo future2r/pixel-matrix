@@ -22,6 +22,7 @@ import name.ulbricht.pixelmatrix.matrix.Divisor;
 import name.ulbricht.pixelmatrix.matrix.EdgeMode;
 import name.ulbricht.pixelmatrix.matrix.Gradient;
 import name.ulbricht.pixelmatrix.matrix.Matrix;
+import name.ulbricht.pixelmatrix.matrix.NumberText;
 import name.ulbricht.pixelmatrix.matrix.Step;
 
 /// The view model of the editor for the selected step of the image in the front.

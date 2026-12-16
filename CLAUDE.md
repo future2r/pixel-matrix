@@ -32,8 +32,8 @@ Features and current state: `README.md`.
 
 ## Project specifics
 
-- Packages `matrix` (description of the steps), `engine` (calculation) and `image` (files) do not know JavaFX;
-  `ArchitectureTest` checks this.
+- Packages `matrix` (description of the steps), `engine` (calculation), `image` (files), `preset`, `settings` and `util`
+  do not know JavaFX; `ArchitectureTest` checks this.
 - `JavaEngine` and `VectorEngine` must deliver identical pixels: same order of additions, no fused
   multiply-add. `EngineTest` compares them.
 - `VectorEngine` is the only class that uses `jdk.incubator.vector`. The module is optional
@@ -51,6 +51,10 @@ Features and current state: `README.md`.
   state is calculated: canceling it would freeze the image while a slider is dragged.
 - `PixelTrace` repeats the calculation of the engines for one pixel; `CalculationTest` compares them.
 - Numbers are read and written through `NumberText` only.
+- `Threads` holds the executors of the view models. Tests create view models with `TestModels`, which never touches the
+  presets of the user.
+- Files are written with `AtomicFile`, so a failure keeps the old content. The window closes only after running saves.
+- Thumbnails apply the presets to a reduced copy of the original (`LibraryViewModel`), not to the result of the chain.
 - `ImageRenderer` scales the visible part of the image for the screen; JavaFX never gets the whole image.
   Positions in a `Viewport` are physical pixels of the screen.
 - User interface texts are in `i18n/messages.properties`.
@@ -58,6 +62,6 @@ Features and current state: `README.md`.
 - Measure the speed with 24 megapixels: `mvnw test -Dtest=EngineBenchmark -Dbenchmark=true`. The target is
   under 150 ms for a chain of three steps.
 - Number input follows the current locale, so the runtime image contains `jdk.localedata` for all locales.
-- To do: JSON files will first use Jakarta JSON Processing with Eclipse Parsson, in one class only. Replace it
-  with the JSON API of the JDK (JEP 540) once the project uses a JDK that contains it.
+- `PresetJson` is the only class that uses a JSON library (Jakarta JSON Processing with Eclipse Parsson). To do: replace
+  it with the JSON API of the JDK (JEP 540) once the project uses a JDK that contains it.
 - Tests need no display, as JavaFX runs on its headless platform; keep it that way.

@@ -26,7 +26,10 @@ public final class MainView {
 
     private static Object createController(final Class<?> type, final MainViewModel viewModel) {
         if (type == ChainController.class) {
-            return new ChainController(viewModel.getChain());
+            return new ChainController(viewModel.getChain(), viewModel.getLibrary());
+        }
+        if (type == LibraryController.class) {
+            return new LibraryController(viewModel);
         }
         if (type == StepController.class) {
             return new StepController(viewModel.getStep());

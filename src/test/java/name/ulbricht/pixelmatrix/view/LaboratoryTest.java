@@ -42,7 +42,7 @@ class LaboratoryTest {
     @BeforeEach
     void openImages() throws IOException {
         Locale.setDefault(Locale.GERMANY);
-        this.viewModel = new MainViewModel(Runnable::run, this.calculations::add, Runnable::run);
+        this.viewModel = TestModels.create(this.folder, Runnable::run, this.calculations::add);
         this.chain = this.viewModel.getChain();
         this.step = this.viewModel.getStep();
         this.lens = this.viewModel.getLens();

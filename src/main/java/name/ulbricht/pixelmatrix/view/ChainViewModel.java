@@ -12,6 +12,7 @@ import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
 
 import name.ulbricht.pixelmatrix.Messages;
+import name.ulbricht.pixelmatrix.matrix.Chain;
 import name.ulbricht.pixelmatrix.matrix.ColorTransform;
 import name.ulbricht.pixelmatrix.matrix.Convolution;
 import name.ulbricht.pixelmatrix.matrix.Gradient;
@@ -120,22 +121,33 @@ final class ChainViewModel {
 
     /// Adds a convolution that changes nothing yet.
     void addConvolution() {
-        insert(new Convolution(Matrix.center(3)));
+        add(new Chain(new Convolution(Matrix.center(3))));
     }
 
     /// Adds a gradient with the Sobel matrices, as there is no gradient that changes nothing.
     void addGradient() {
-        insert(new Gradient(Matrix.of(-1, 0, 1, -2, 0, 2, -1, 0, 1), Matrix.of(-1, -2, -1, 0, 0, 0, 1, 2, 1)));
+        add(new Chain(new Gradient(Matrix.of(-1, 0, 1, -2, 0, 2, -1, 0, 1), Matrix.of(-1, -2, -1, 0, 0, 0, 1, 2, 1))));
     }
 
     /// Adds a color step that changes nothing yet.
     void addColor() {
-        insert(new ColorTransform(Matrix.of(1, 0, 0, 0, 1, 0, 0, 0, 1), 0, 0, 0));
+        add(new Chain(new ColorTransform(Matrix.of(1, 0, 0, 0, 1, 0, 0, 0, 1), 0, 0, 0)));
     }
 
-    /// Adds a step below the selected one.
-    private void insert(final Step step) {
-        change(state -> new ChainState(state.chain().inserted(state.selected() + 1, step), state.selected() + 1));
+    /// Adds steps below the selected one.
+    void add(final Chain steps) {
+        insert(this.selected.get() + 1, steps);
+    }
+
+    /// Adds steps and selects the last one of them.
+    ///
+    /// @param index the position of the first one; limited to the length of the chain
+    /// @param steps the steps
+    void insert(final int index, final Chain steps) {
+        change(state -> {
+            final var position = Math.min(index, state.chain().steps().size());
+            return new ChainState(state.chain().inserted(position, steps), position + steps.steps().size() - 1);
+        });
     }
 
     void duplicate() {

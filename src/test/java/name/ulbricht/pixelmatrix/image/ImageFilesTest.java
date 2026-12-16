@@ -14,13 +14,17 @@ import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Optional;
 
 import javax.imageio.ImageIO;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
+
+import name.ulbricht.pixelmatrix.engine.PixelImage;
 
 class ImageFilesTest {
 
@@ -116,6 +120,62 @@ class ImageFilesTest {
     void extensions() {
         assertTrue(ImageFiles.readableExtensions()
                 .containsAll(List.of("bmp", "gif", "jpeg", "jpg", "png", "tif", "tiff", "wbmp")));
+    }
+
+    @ParameterizedTest
+    @EnumSource(ImageFormat.class)
+    void everyFormatCanBeWritten(final ImageFormat format) throws IOException {
+        final var file = this.folder.resolve("out." + format.extensions().getFirst());
+        assertEquals(Optional.of(format), ImageFormat.of(file));
+        // black, white, transparent
+        ImageFiles.write(PixelImage.create(48, 16, pixels -> {
+            for (var i = 0; i < pixels.length; i++) {
+                pixels[i] = new int[] {0xFF000000, 0xFFFFFFFF, 0}[i % 48 / 16];
+            }
+        }), file, format, 1);
+        final var read = ImageFiles.read(file);
+        assertEquals(48, read.width());
+        assertEquals(0xFF000000, read.argb(4, 8));
+        assertEquals(0xFFFFFFFF, read.argb(24, 8));
+        if (format.isTransparent()) {
+            assertEquals(0, read.argb(44, 8) >>> 24);
+        } else {
+            assertEquals(0xFFFFFFFF, read.argb(44, 8));
+        }
+        try (var files = Files.list(this.folder)) {
+            assertEquals(List.of(file), files.toList());
+        }
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = ImageFormat.class, names = {"PNG", "TIFF"})
+    void losslessFormatsKeepEveryPixel(final ImageFormat format) throws IOException {
+        final var image = SampleImage.SHAPES.create();
+        final var file = this.folder.resolve("image");
+        ImageFiles.write(image, file, format, 1);
+        final var read = ImageFiles.read(file);
+        for (var y = 0; y < image.height(); y++) {
+            for (var x = 0; x < image.width(); x++) {
+                assertEquals(image.argb(x, y), read.argb(x, y));
+            }
+        }
+    }
+
+    @Test
+    void theQualityChangesTheSize() throws IOException {
+        final var image = SampleImage.LANDSCAPE.create();
+        final var file = this.folder.resolve("image.jpg");
+        ImageFiles.write(image, file, ImageFormat.JPEG, 0.9);
+        final var size = Files.size(file);
+        ImageFiles.write(image, file, ImageFormat.JPEG, 0.2);
+        assertTrue(Files.size(file) < size / 2);
+    }
+
+    @ParameterizedTest
+    @EnumSource(SampleImage.class)
+    void samplesAreAlwaysTheSame(final SampleImage sample) {
+        assertEquals(sample.create().argb(600, 500), sample.create().argb(600, 500));
+        assertEquals(sample == SampleImage.SHAPES, ImageFiles.hasTransparency(sample.create()));
     }
 
     private static void fill(final BufferedImage image, final int color) {

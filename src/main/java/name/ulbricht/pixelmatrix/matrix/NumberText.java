@@ -1,4 +1,4 @@
-package name.ulbricht.pixelmatrix.view;
+package name.ulbricht.pixelmatrix.matrix;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -11,7 +11,7 @@ import java.util.regex.Pattern;
 ///
 /// Fractions such as `1/9` are allowed. Reading is strict: there are no grouping separators, and the decimal
 /// separator of another locale is an error, so that 0.5 does not become 5.
-final class NumberText {
+public final class NumberText {
 
     /// Numbers with more digits after the separator are written as a fraction, if there is an exact one.
     private static final int MAX_DECIMALS = 6;
@@ -20,7 +20,10 @@ final class NumberText {
     private final char separator;
     private final Pattern pattern;
 
-    NumberText(final Locale locale) {
+    /// Creates a format.
+    ///
+    /// @param locale determines the decimal separator
+    public NumberText(final Locale locale) {
         this.separator = DecimalFormatSymbols.getInstance(locale).getDecimalSeparator();
         final var quoted = Pattern.quote(String.valueOf(this.separator));
         final var number = "[+-]?(?:[0-9]+(?:" + quoted + "[0-9]*)?|" + quoted + "[0-9]+)";
@@ -28,7 +31,9 @@ final class NumberText {
     }
 
     /// {@return the number, or empty if the text is not a number}
-    OptionalDouble parse(final String text) {
+    ///
+    /// @param text the text, with or without spaces around it
+    public OptionalDouble parse(final String text) {
         // some keyboards and other programs deliver the typographic minus sign
         final var matcher = this.pattern.matcher(text.strip().replace('−', '-'));
         if (!matcher.matches()) {
@@ -43,7 +48,9 @@ final class NumberText {
     }
 
     /// {@return the exact number, as a fraction if it would have many digits}
-    String format(final double value) {
+    ///
+    /// @param value the number
+    public String format(final double value) {
         final var decimal = BigDecimal.valueOf(value).stripTrailingZeros();
         if (decimal.scale() > MAX_DECIMALS) {
             for (var denominator = 2; denominator <= MAX_DENOMINATOR; denominator++) {
@@ -57,7 +64,10 @@ final class NumberText {
     }
 
     /// {@return the number with at most the given number of digits after the separator}
-    String formatRounded(final double value, final int decimals) {
+    ///
+    /// @param value    the number
+    /// @param decimals the largest number of digits after the separator
+    public String formatRounded(final double value, final int decimals) {
         return toText(BigDecimal.valueOf(value).setScale(decimals, RoundingMode.HALF_UP));
     }
 

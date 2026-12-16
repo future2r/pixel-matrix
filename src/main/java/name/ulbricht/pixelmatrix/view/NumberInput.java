@@ -8,6 +8,8 @@ import javafx.beans.property.ReadOnlyBooleanWrapper;
 import javafx.beans.property.SimpleStringProperty;
 import javafx.beans.property.StringProperty;
 
+import name.ulbricht.pixelmatrix.matrix.NumberText;
+
 /// The view model of a text field for a number.
 ///
 /// Each valid input takes effect at once. With an invalid one, the last valid number stays in effect.

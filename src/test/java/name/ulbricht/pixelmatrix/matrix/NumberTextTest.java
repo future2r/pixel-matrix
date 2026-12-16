@@ -1,4 +1,4 @@
-package name.ulbricht.pixelmatrix.view;
+package name.ulbricht.pixelmatrix.matrix;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 

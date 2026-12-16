@@ -13,7 +13,7 @@ import name.ulbricht.pixelmatrix.view.MainViewModel;
 /// The JavaFX application of Pixel Matrix; [Main] launches it.
 public final class PixelMatrixApp extends Application {
 
-    private static final double WINDOW_WIDTH = 1100;
+    private static final double WINDOW_WIDTH = 1280;
     private static final double WINDOW_HEIGHT = 780;
     private static final double MIN_WINDOW_WIDTH = 640;
     private static final double MIN_WINDOW_HEIGHT = 360;
