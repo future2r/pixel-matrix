@@ -2,6 +2,7 @@ package name.ulbricht.pixelmatrix.engine;
 
 import java.util.Arrays;
 import java.util.Objects;
+import java.util.function.Consumer;
 
 /// An immutable image with 8 bits each for alpha, red, green and blue.
 public final class PixelImage {
@@ -25,6 +26,22 @@ public final class PixelImage {
     /// @throws IllegalArgumentException if the number of pixels does not fit the size
     public static PixelImage of(final int width, final int height, final int[] pixels) {
         return wrap(width, height, pixels.clone());
+    }
+
+    /// Creates an image whose pixels are written by the caller, which saves a copy of a large array.
+    ///
+    /// @param width  the number of columns, at least 1
+    /// @param height the number of rows, at least 1
+    /// @param writer writes the pixels into the array, row by row, as `0xAARRGGBB`; must not keep the array
+    /// @return the image
+    /// @throws IllegalArgumentException if the image has no pixels or more than an array can hold
+    public static PixelImage create(final int width, final int height, final Consumer<int[]> writer) {
+        if (width < 1 || height < 1 || (long) width * height > Integer.MAX_VALUE - 8) {
+            throw new IllegalArgumentException("An image of " + width + " x " + height + " is not possible");
+        }
+        final var pixels = new int[width * height];
+        writer.accept(pixels);
+        return new PixelImage(width, height, pixels);
     }
 
     /// Like [#of(int, int, int\[\])], but without the copy: the caller must not change the array afterwards.

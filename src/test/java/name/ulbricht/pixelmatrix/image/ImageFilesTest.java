@@ -1,0 +1,134 @@
+package name.ulbricht.pixelmatrix.image;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.awt.color.ColorSpace;
+import java.awt.image.BufferedImage;
+import java.awt.image.ComponentColorModel;
+import java.awt.image.DataBuffer;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
+import java.nio.file.Path;
+import java.util.Arrays;
+import java.util.List;
+
+import javax.imageio.ImageIO;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+
+class ImageFilesTest {
+
+    @TempDir
+    private Path folder;
+
+    @ParameterizedTest
+    @ValueSource(strings = {"png", "bmp", "gif", "tiff"})
+    void losslessFormats(final String format) throws IOException {
+        // not smaller: the GIF support of the JDK loses rows of images with a height of 2
+        final var image = new BufferedImage(30, 20, BufferedImage.TYPE_INT_RGB);
+        image.setRGB(0, 0, 0xFF0000);
+        image.setRGB(29, 0, 0x00FF00);
+        image.setRGB(10, 19, 0x0000FF);
+        final var read = ImageFiles.read(write(image, format));
+        assertEquals(30, read.width());
+        assertEquals(20, read.height());
+        assertEquals(0xFFFF0000, read.argb(0, 0));
+        assertEquals(0xFF00FF00, read.argb(29, 0));
+        assertEquals(0xFF0000FF, read.argb(10, 19));
+        assertEquals(0xFF000000, read.argb(0, 10));
+    }
+
+    @Test
+    void jpeg() throws IOException {
+        final var image = new BufferedImage(16, 16, BufferedImage.TYPE_INT_RGB);
+        fill(image, 0x808080);
+        assertEquals(0xFF808080, ImageFiles.read(write(image, "jpg")).argb(8, 8));
+    }
+
+    @Test
+    void blackAndWhite() throws IOException {
+        final var image = new BufferedImage(9, 1, BufferedImage.TYPE_BYTE_BINARY);
+        image.setRGB(8, 0, 0xFFFFFF);
+        final var read = ImageFiles.read(write(image, "wbmp"));
+        assertEquals(0xFF000000, read.argb(0, 0));
+        assertEquals(0xFFFFFFFF, read.argb(8, 0));
+    }
+
+    @Test
+    void transparencyIsKept() throws IOException {
+        final var image = new BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB);
+        image.setRGB(0, 0, 0x40102030);
+        assertEquals(0x40102030, ImageFiles.read(write(image, "png")).argb(0, 0));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"png", "jpg", "tiff"})
+    void grayValuesAreNotChanged(final String format) throws IOException {
+        final var image = new BufferedImage(16, 16, BufferedImage.TYPE_BYTE_GRAY);
+        final var samples = new int[16 * 16];
+        Arrays.fill(samples, 128);
+        image.getRaster().setSamples(0, 0, 16, 16, 0, samples);
+        assertEquals(0xFF808080, ImageFiles.read(write(image, format)).argb(8, 8));
+    }
+
+    @Test
+    void sixteenBitGrayIsReduced() throws IOException {
+        final var image = new BufferedImage(2, 1, BufferedImage.TYPE_USHORT_GRAY);
+        image.getRaster().setSample(0, 0, 0, 65_535);
+        image.getRaster().setSample(1, 0, 0, 0x8080);
+        final var read = ImageFiles.read(write(image, "png"));
+        assertEquals(0xFFFFFFFF, read.argb(0, 0));
+        assertEquals(0xFF808080, read.argb(1, 0));
+    }
+
+    @Test
+    void otherColorSpacesAreConverted() {
+        final var model = new ComponentColorModel(ColorSpace.getInstance(ColorSpace.CS_LINEAR_RGB), false, false,
+                ComponentColorModel.OPAQUE, DataBuffer.TYPE_BYTE);
+        final var image = new BufferedImage(model, model.createCompatibleWritableRaster(1, 1), false, null);
+        image.getRaster().setPixel(0, 0, new int[] {55, 55, 55});
+        final var red = ImageFiles.convert(image).argb(0, 0) >> 16 & 0xFF;
+        // linear 55 is sRGB 128
+        assertEquals(128, red, 1);
+    }
+
+    @Test
+    void unknownFormat() throws IOException {
+        final var file = Files.writeString(this.folder.resolve("text.png"), "not an image");
+        assertThrows(UnsupportedImageException.class, () -> ImageFiles.read(file));
+    }
+
+    @Test
+    void damagedAndMissingFiles() throws IOException {
+        final var file = write(new BufferedImage(50, 50, BufferedImage.TYPE_INT_RGB), "png");
+        Files.write(file, Arrays.copyOf(Files.readAllBytes(file), 60));
+        assertThrows(IOException.class, () -> ImageFiles.read(file));
+        assertThrows(NoSuchFileException.class, () -> ImageFiles.read(this.folder.resolve("missing.png")));
+    }
+
+    @Test
+    void extensions() {
+        assertTrue(ImageFiles.readableExtensions()
+                .containsAll(List.of("bmp", "gif", "jpeg", "jpg", "png", "tif", "tiff", "wbmp")));
+    }
+
+    private static void fill(final BufferedImage image, final int color) {
+        for (var y = 0; y < image.getHeight(); y++) {
+            for (var x = 0; x < image.getWidth(); x++) {
+                image.setRGB(x, y, color);
+            }
+        }
+    }
+
+    private Path write(final BufferedImage image, final String format) throws IOException {
+        final var file = this.folder.resolve("image." + format);
+        assertTrue(ImageIO.write(image, format, file.toFile()));
+        return file;
+    }
+}

@@ -32,7 +32,7 @@ Features and current state: `README.md`.
 
 ## Project specifics
 
-- Packages `matrix` (immutable description of the steps) and `engine` (calculation) do not know JavaFX;
+- Packages `matrix` (description of the steps), `engine` (calculation) and `image` (files) do not know JavaFX;
   `ArchitectureTest` checks this.
 - `JavaEngine` and `VectorEngine` must deliver identical pixels: same order of additions, no fused
   multiply-add. `EngineTest` compares them.
@@ -41,9 +41,17 @@ Features and current state: `README.md`.
   category `incubating` is switched off for it.
 - The engines never hold a whole image as `float`; they convert a few rows at a time. An image of 24
   megapixels already takes 96 MB as `int`.
+- Views follow MVVM: an FXML file, a `<Name>Controller` that only binds controls and forwards commands, and a
+  `<Name>ViewModel` with state, logic and the texts made from them; it is tested without FXML. Dialogs belong to the
+  controller. `ImageViewModel` is the view model of one opened image, `ImagePane` the control that shows it.
+- Listeners on an `ObservableValue` use `subscribe`, not `addListener`; `ObservableList` listeners stay `addListener`.
+- `ImageRenderer` scales the visible part of the image for the screen; JavaFX never gets the whole image.
+  Positions in a `Viewport` are physical pixels of the screen.
+- User interface texts are in `i18n/messages.properties`.
+- Look at the user interface without opening a window: `mvnw test -Dtest=MainViewTest -Dshots=<directory>`.
 - Measure the speed with 24 megapixels: `mvnw test -Dtest=EngineBenchmark -Dbenchmark=true`. The target is
   under 150 ms for a chain of three steps.
 - Number input follows the current locale, so the runtime image contains `jdk.localedata` for all locales.
 - To do: JSON files will first use Jakarta JSON Processing with Eclipse Parsson, in one class only. Replace it
   with the JSON API of the JDK (JEP 540) once the project uses a JDK that contains it.
-- Tests need no display; keep it that way.
+- Tests need no display, as JavaFX runs on its headless platform; keep it that way.

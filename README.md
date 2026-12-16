@@ -3,7 +3,8 @@
 A desktop laboratory for image matrices, built with Java 27 and JavaFX 27: stack convolution and color matrices on
 an image, change any number and see the effect.
 
-**Current state:** the calculation works and is tested; the application only opens an empty window so far.
+**Current state:** images can be opened in tabs, moved and zoomed. The calculation works and is tested, but is not yet
+connected to the user interface.
 
 ## Matrices
 
@@ -15,6 +16,8 @@ an image, change any number and see the effect.
 
 The matrix lies on the pixels exactly as written; it is not mirrored first. Each result is limited to 0–255, mixed
 with the input according to the strength of the step, and rounded before the next step uses it. Alpha never changes.
+
+Images are read from PNG, JPEG, GIF, BMP, TIFF and WBMP files.
 
 Two engines calculate the same pixels: one in plain Java, one with the Vector API of the JDK. The Vector API is an
 incubator module, so the JVM prints a warning at the start.

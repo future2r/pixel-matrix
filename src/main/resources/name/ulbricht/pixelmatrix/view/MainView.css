@@ -1,0 +1,35 @@
+/* Neutral gray, so that it does not influence the impression of the colors. */
+.image-pane {
+    -fx-background-color: #b4b4b4;
+}
+
+.empty-label {
+    -fx-font-size: 1.2em;
+    -fx-opacity: 0.7;
+}
+
+.status-bar {
+    -fx-alignment: center-left;
+    -fx-spacing: 1.2em;
+    -fx-padding: 0.3em 0.8em;
+    -fx-border-color: -fx-box-border transparent transparent transparent;
+}
+
+.zoom-box {
+    -fx-alignment: center-left;
+    -fx-spacing: 0.6em;
+}
+
+.zoom-box .slider {
+    -fx-pref-width: 12em;
+}
+
+/* wide enough for the longest value, so that nothing moves when it changes */
+.position-label {
+    -fx-min-width: 8em;
+}
+
+.zoom-label {
+    -fx-min-width: 3.8em;
+    -fx-alignment: center-right;
+}

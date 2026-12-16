@@ -18,7 +18,7 @@ class ArchitectureTest {
     private static final Path SOURCES = Path.of("src/main/java/name/ulbricht/pixelmatrix");
 
     @ParameterizedTest
-    @ValueSource(strings = {"matrix", "engine"})
+    @ValueSource(strings = {"matrix", "engine", "image"})
     void calculationDoesNotKnowJavaFx(final String folder) throws IOException {
         assertFalse(filesWith(SOURCES.resolve(folder), "package ").isEmpty());
         assertEquals(List.of(), filesWith(SOURCES.resolve(folder), "javafx."));

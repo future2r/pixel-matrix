@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import javafx.scene.control.CheckMenuItem?>
+<?import javafx.scene.control.Label?>
+<?import javafx.scene.control.Menu?>
+<?import javafx.scene.control.MenuBar?>
+<?import javafx.scene.control.MenuItem?>
+<?import javafx.scene.control.SeparatorMenuItem?>
+<?import javafx.scene.control.Slider?>
+<?import javafx.scene.control.TabPane?>
+<?import javafx.scene.layout.BorderPane?>
+<?import javafx.scene.layout.HBox?>
+<?import javafx.scene.layout.Region?>
+<?import javafx.scene.layout.StackPane?>
+
+<BorderPane xmlns="http://javafx.com/javafx/27" xmlns:fx="http://javafx.com/fxml/1"
+    fx:id="rootPane" fx:controller="name.ulbricht.pixelmatrix.view.MainViewController" stylesheets="@MainView.css">
+    <top>
+        <MenuBar fx:id="menuBar">
+            <Menu text="%menu.file">
+                <MenuItem text="%menu.file.open" accelerator="Shortcut+O" onAction="#handleOpen" />
+                <MenuItem fx:id="closeMenuItem" text="%menu.file.close" accelerator="Shortcut+W"
+                    onAction="#handleClose" />
+                <SeparatorMenuItem />
+                <MenuItem text="%menu.file.exit" onAction="#handleExit" />
+            </Menu>
+            <Menu text="%menu.view">
+                <MenuItem fx:id="zoomInMenuItem" text="%menu.view.zoomIn" accelerator="Shortcut+PLUS"
+                    onAction="#handleZoomIn" />
+                <MenuItem fx:id="zoomOutMenuItem" text="%menu.view.zoomOut" accelerator="Shortcut+MINUS"
+                    onAction="#handleZoomOut" />
+                <MenuItem fx:id="fitMenuItem" text="%menu.view.fit" accelerator="Shortcut+DIGIT0"
+                    onAction="#handleFit" />
+                <MenuItem fx:id="originalSizeMenuItem" text="%menu.view.originalSize" accelerator="Shortcut+DIGIT1"
+                    onAction="#handleOriginalSize" />
+                <SeparatorMenuItem />
+                <CheckMenuItem fx:id="gridMenuItem" text="%menu.view.grid" />
+            </Menu>
+        </MenuBar>
+    </top>
+    <center>
+        <StackPane>
+            <Label fx:id="emptyLabel" text="%empty.hint" styleClass="empty-label" />
+            <TabPane fx:id="tabPane" tabClosingPolicy="ALL_TABS" />
+        </StackPane>
+    </center>
+    <bottom>
+        <HBox styleClass="status-bar">
+            <Label fx:id="sizeLabel" />
+            <Label fx:id="positionLabel" styleClass="position-label" />
+            <Label fx:id="colorLabel" />
+            <Region HBox.hgrow="ALWAYS" />
+            <Label fx:id="loadingLabel" />
+            <HBox fx:id="zoomBox" styleClass="zoom-box">
+                <Label text="%status.zoom" />
+                <Slider fx:id="zoomSlider" accessibleText="%status.zoom" blockIncrement="0.25" />
+                <Label fx:id="zoomLabel" styleClass="zoom-label" />
+            </HBox>
+        </HBox>
+    </bottom>
+</BorderPane>
