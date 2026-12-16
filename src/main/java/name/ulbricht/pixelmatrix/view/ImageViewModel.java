@@ -12,6 +12,7 @@ import javafx.beans.property.ReadOnlyObjectProperty;
 import javafx.beans.property.ReadOnlyObjectWrapper;
 import javafx.beans.property.SimpleObjectProperty;
 import javafx.beans.value.ObservableValue;
+import javafx.geometry.Point2D;
 
 import name.ulbricht.pixelmatrix.Messages;
 import name.ulbricht.pixelmatrix.engine.Calculation;
@@ -35,6 +36,8 @@ public final class ImageViewModel {
     private final ReadOnlyBooleanWrapper modified = new ReadOnlyBooleanWrapper(this, "modified");
     private final ReadOnlyObjectWrapper<Viewport> viewport;
     private final ReadOnlyObjectWrapper<Pixel> pointer = new ReadOnlyObjectWrapper<>(this, "pointer");
+    /// The position of the pointer in the view, or `null`.
+    private Point2D pointerPosition;
     /// While the view is fitted, it follows the size of the window up to this zoom. New images are not enlarged.
     private double fitLimit = 1;
 
@@ -64,6 +67,8 @@ public final class ImageViewModel {
         this.modified.bind(Bindings.createBooleanBinding(
                 () -> !this.history.stateProperty().get().chain().equals(this.savedChain.get()),
                 this.history.stateProperty(), this.savedChain));
+        // another pixel may be under the pointer, although it has not moved
+        this.viewport.subscribe(_ -> updatePointer());
         this.history.stateProperty().subscribe(this::calculate);
     }
 
@@ -189,15 +194,20 @@ public final class ImageViewModel {
     /// @param screenX the horizontal screen position
     /// @param screenY the vertical screen position
     public void movePointer(final double screenX, final double screenY) {
-        point(getViewport().pixelAt(screenX, screenY).orElse(null));
+        this.pointerPosition = new Point2D(screenX, screenY);
+        updatePointer();
     }
 
     /// Removes the pointer from the view.
     public void removePointer() {
-        point(null);
+        this.pointerPosition = null;
+        updatePointer();
     }
 
-    private void point(final Pixel pixel) {
+    private void updatePointer() {
+        final var position = this.pointerPosition;
+        final var pixel = position == null ? null
+                : getViewport().pixelAt(position.getX(), position.getY()).orElse(null);
         this.pointer.set(pixel);
         if (this.pinned.get() == null) {
             this.lensPixel.set(pixel);

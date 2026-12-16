@@ -58,5 +58,8 @@ class NumberTextTest {
         assertEquals("1,24", GERMAN.formatRounded(1.235001, 2));
         assertEquals("2", GERMAN.formatRounded(1.999, 2));
         assertEquals("0", GERMAN.formatRounded(-0.001, 2));
+        assertEquals("∞", GERMAN.formatRounded(Double.POSITIVE_INFINITY, 2));
+        assertEquals("-∞", GERMAN.formatRounded(Double.NEGATIVE_INFINITY, 2));
+        assertEquals("?", GERMAN.formatRounded(Double.NaN, 2));
     }
 }

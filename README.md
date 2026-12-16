@@ -5,8 +5,7 @@ an image, change any number and see the effect.
 
 ![Pixel Matrix: the sample landscape with the preset Comic, the matrix of its first step and the pixel lens](docs/screenshot.png)
 
-**Current state:** images can be opened in tabs, changed with a chain of steps or with presets, and saved. Version 1.0.0
-is not released yet.
+Version 1.0.0 is not released yet.
 
 ## Matrices
 
@@ -22,16 +21,18 @@ with the input according to the strength of the step, and rounded before the nex
 ## Files
 
 - PNG, JPEG, GIF, BMP, TIFF and WBMP files are opened with the dialog, by dropping them on the window or from the list
-  of the last ten files. The clipboard and three samples in the File menu are further sources.
-- Saving writes the result of the chain in one of the same formats. The first time, a file name is asked for, so the
-  original is not overwritten by accident.
+  of recent files; further sources are the clipboard and three samples.
+- Saving writes the result in one of these formats. The first time, it asks for a file name, so the original is not
+  overwritten by accident.
 - JPEG and BMP put transparent images on white. GIF keeps at most 256 colors, WBMP only black and white.
+- EXIF data is ignored and not saved, so photos marked as rotated appear unrotated. Of several images in a file, only
+  the first one is opened.
 
 ## Library
 
-Presets are ready-made steps and chains: blur, sharpen, edges, colors, pencil drawing and more. Each one shows its
-effect on a small copy of the current image, so matrices reach further there than in the full size. A double click,
-`Enter` or dragging adds a preset to the chain.
+Presets are ready-made steps and chains, such as blur, edges or pencil drawing. Their previews use a small copy of the
+current image, so matrices reach further there than in the full size. A double click, `Enter` or dragging adds a preset
+to the chain.
 
 Own presets are steps or chains of the current image, one JSON file each in `%APPDATA%\Pixel Matrix` (Windows),
 `~/Library/Application Support/Pixel Matrix` (macOS) or `~/.config/pixel-matrix` (Linux). They can be exported and
@@ -60,11 +61,10 @@ and three numbers as `offset`. Numbers may also be fractions as text, such as `"
 
 ## Laboratory
 
-- **Chain:** the steps of the image, from top to bottom. The original is never changed, and each change takes effect
-  at once.
+- **Chain:** the steps of the image, from top to bottom. Each change takes effect at once; the original stays as it is.
 - **Matrix:** numbers have the decimal separator of the system; fractions such as `1/9` are allowed. Invalid input is
-  red and has no effect. The arrow keys move between the fields, the mouse wheel changes the number in the field with
-  the focus by 1, with `Ctrl` by 0.1.
+  red and has no effect. The arrow keys move between the fields, the mouse wheel changes the field with the focus by 1,
+  with `Ctrl` by 0.1.
 - **Pixel lens:** shows how the selected step calculates the pixel under the pointer.
 
 | Input | Effect |
@@ -78,12 +78,9 @@ and three numbers as `offset`. Numbers may also be fractions as text, such as `"
 | `Ctrl+C`, `Ctrl+V` | copy the result, open the image from the clipboard; in text fields they work on the text |
 | `F8`, `F9` | show or hide the library, the laboratory |
 
-The View menu selects the color scheme (light, dark or like the system) and the engine; the status bar shows the time of
-the last calculation. The view is stored: the place of the window, its areas, the color scheme, pixel grid and engine.
-The texts are German on a German system, otherwise English.
-
-Two engines calculate the same pixels: one in plain Java, one with the Vector API of the JDK. The Vector API is an
-incubator module, so the JVM prints a warning at the start.
+The View menu selects the color scheme and the engine. Two engines calculate the same pixels: one in plain Java, one with
+the Vector API of the JDK; as that is an incubator module, the JVM prints a warning at the start. The application
+remembers its window and view, and its texts are German on a German system, otherwise English.
 
 ## Requirements
 
@@ -116,7 +113,7 @@ Maven itself is provided by the Maven Wrapper.
 
 On Windows use `mvnw.cmd` instead of `./mvnw`.
 
-The picture at the top of this file is generated without opening a window:
+The picture above is generated without opening a window:
 `./mvnw test -Dtest=MainViewTest#writeReadmeScreenshot -Dscreenshot=docs/screenshot.png`.
 
 ## Releases
@@ -159,21 +156,18 @@ up-to-date `main` without local changes; the quotes are needed in PowerShell.
    git push origin main v1.0.0
    ```
 
-The tag starts the workflow `.github/workflows/release.yml`. It stops if the tag, the version of the project and
-`app.version` differ. Otherwise it builds and tests the application with `-Ppackage` on Windows (x64) and Linux (x64),
-and publishes a GitHub release with the two ZIPs `pixel-matrix-X.Y.Z-win.zip` and `pixel-matrix-X.Y.Z-linux.zip`. The ZIPs
-contain the application folder with its own Java runtime; nothing needs to be installed. They are not signed.
+The tag starts `.github/workflows/release.yml`, which stops if the tag, the version of the project and `app.version`
+differ. Otherwise it builds and tests with `-Ppackage` on Windows and Linux (x64) and publishes a GitHub release with
+`pixel-matrix-X.Y.Z-win.zip` and `pixel-matrix-X.Y.Z-linux.zip`. They contain the application folder with its own Java
+runtime, so nothing needs to be installed, and are not signed.
 
 Afterwards, complete the release notes on GitHub: the generated ones list only pull requests. If the workflow fails
 because of the code or the configuration, fix it and release the next version instead of moving the tag.
 
 ## Icons
 
-The application icon (a matrix of colored pixels with the one in the center framed like in the pixel lens) is drawn by
-`tools/IconGenerator.java`. Regenerate it from the project root with `java tools/IconGenerator.java` (JDK 27). It
-overwrites the window icons `src/main/resources/name/ulbricht/pixelmatrix/icons/app-<size>.png` (16 to 256 pixels) and
-the jpackage icons `src/packaging/windows/pixel-matrix.ico`, `src/packaging/linux/pixel-matrix.png` and
-`src/packaging/macos/pixel-matrix.icns`.
+`java tools/IconGenerator.java`, run in the project root with JDK 27, draws the application icon and overwrites the
+window icons (`src/main/resources/name/ulbricht/pixelmatrix/icons`) and the jpackage icons (`src/packaging`).
 
 ## License
 

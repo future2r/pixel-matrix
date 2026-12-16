@@ -178,6 +178,8 @@ public final class ImagePane extends Region {
 
     private void handleMouseClicked(final MouseEvent event) {
         if (event.getButton() == MouseButton.PRIMARY && event.isStillSincePress() && this.image.get() != null) {
+            // the pane itself may have moved under the pointer
+            movePointer(event);
             this.image.get().togglePin();
         }
     }
@@ -188,7 +190,8 @@ public final class ImagePane extends Region {
     }
 
     private void handleScroll(final ScrollEvent event) {
-        if (this.image.get() != null) {
+        // 0 for horizontal scrolling
+        if (this.image.get() != null && event.getDeltaY() != 0) {
             this.image.get().zoomBy(Math.pow(ZOOM_PER_SCROLL_PIXEL, event.getDeltaY()), event.getX() * scale(),
                     event.getY() * scale());
         }

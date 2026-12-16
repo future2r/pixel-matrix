@@ -20,6 +20,7 @@ import org.junit.jupiter.api.io.TempDir;
 import name.ulbricht.pixelmatrix.engine.PixelImage;
 import name.ulbricht.pixelmatrix.matrix.Chain;
 import name.ulbricht.pixelmatrix.matrix.ColorTransform;
+import name.ulbricht.pixelmatrix.preset.BuiltInPresets;
 import name.ulbricht.pixelmatrix.preset.PresetLibrary;
 import name.ulbricht.pixelmatrix.settings.Settings;
 import name.ulbricht.pixelmatrix.view.LibraryViewModel.Entry;
@@ -145,5 +146,32 @@ class LibraryViewModelTest {
         return this.library.sectionsProperty().get().stream().flatMap(section -> section.items().stream())
                 .filter(Entry.class::isInstance).map(Entry.class::cast)
                 .filter(entry -> entry.text().equals(name)).findFirst().orElseThrow();
+    }
+
+    @Test
+    void closingWaitsForPresets() {
+        final var tasks = new ArrayList<Runnable>();
+        final var delayed = new MainViewModel(
+                new Threads(Runnable::run, Runnable::run, tasks::add, Runnable::run), new Settings(),
+                new PresetLibrary(this.folder.resolve("own")));
+        tasks.clear();
+        assertFalse(delayed.isSaving());
+        final var closed = new ArrayList<String>();
+        final var steps = BuiltInPresets.all().getFirst().chain();
+        delayed.getLibrary().save("First", steps, this.failures::add);
+        delayed.afterSaving(() -> closed.add("closed"));
+        assertTrue(delayed.isSaving());
+        assertEquals(List.of(), closed);
+        tasks.removeFirst().run();
+        assertEquals(List.of("closed"), closed);
+        assertFalse(delayed.isSaving());
+
+        delayed.getLibrary().importFiles(List.of(this.folder.resolve("missing.json")), this.failures::add);
+        delayed.afterSaving(() -> closed.add("not after a failure"));
+        while (!tasks.isEmpty()) {
+            tasks.removeFirst().run();
+        }
+        assertEquals(1, this.failures.size());
+        assertEquals(List.of("closed"), closed);
     }
 }

@@ -20,6 +20,3 @@ nbactions.xml
 .DS_Store
 Thumbs.db
 desktop.ini
-
-# Local working document
-/docs/concept.md

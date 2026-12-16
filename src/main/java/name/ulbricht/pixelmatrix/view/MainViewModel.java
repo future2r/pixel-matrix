@@ -15,13 +15,11 @@ import java.util.function.Consumer;
 import javafx.beans.binding.Bindings;
 import javafx.beans.property.BooleanProperty;
 import javafx.beans.property.DoubleProperty;
-import javafx.beans.property.IntegerProperty;
 import javafx.beans.property.ObjectProperty;
 import javafx.beans.property.ReadOnlyIntegerProperty;
 import javafx.beans.property.ReadOnlyIntegerWrapper;
 import javafx.beans.property.SimpleBooleanProperty;
 import javafx.beans.property.SimpleDoubleProperty;
-import javafx.beans.property.SimpleIntegerProperty;
 import javafx.beans.property.SimpleObjectProperty;
 import javafx.beans.value.ObservableValue;
 import javafx.collections.FXCollections;
@@ -74,9 +72,7 @@ public final class MainViewModel {
             FXCollections.unmodifiableObservableList(this.recentFiles);
     private final BooleanProperty libraryVisible = new SimpleBooleanProperty(this, "libraryVisible", true);
     private final ObjectProperty<Appearance> appearance = new SimpleObjectProperty<>(this, "appearance");
-    private final IntegerProperty saving = new SimpleIntegerProperty(this, "saving");
-    /// What waits for the end of saving, or `null`.
-    private Runnable afterSaving;
+    private final RunningSaves saves = new RunningSaves();
     private int pastedImages;
 
     /// Creates a view model with the presets of the user.
@@ -96,7 +92,7 @@ public final class MainViewModel {
         this.settings = settings;
         this.recentFiles.setAll(settings.getRecentFiles());
         this.calculator = new Calculator(threads.calculation(), threads.userInterface());
-        this.library = new LibraryViewModel(this.selected, this.chain, presets, threads);
+        this.library = new LibraryViewModel(this.selected, this.chain, presets, threads, this.saves);
         restoreView();
         this.calculator.engineTypeProperty().subscribe(_ -> this.images.forEach(ImageViewModel::calculate));
         this.selected.flatMap(ImageViewModel::viewportProperty)
@@ -263,24 +259,16 @@ public final class MainViewModel {
         final var saved = image.getChain().chain();
         final var calculation = image.calculationProperty().get();
         final var type = engineTypeProperty().get();
-        this.saving.set(this.saving.get() + 1);
+        this.saves.start();
         this.threads.files().execute(() -> {
             final var failure = write(image.getOriginal(), saved, calculation, type, target);
-            this.threads.userInterface().execute(() -> {
-                this.saving.set(this.saving.get() - 1);
+            this.threads.userInterface().execute(() -> this.saves.finish(failure.isEmpty(), () -> {
                 if (failure.isEmpty()) {
                     image.markSaved(target, saved);
                     remember(target.file());
-                } else {
-                    this.afterSaving = null;
                 }
                 onResult.accept(failure);
-                if (this.saving.get() == 0 && this.afterSaving != null) {
-                    final var action = this.afterSaving;
-                    this.afterSaving = null;
-                    action.run();
-                }
-            });
+            }));
         });
     }
 
@@ -301,15 +289,16 @@ public final class MainViewModel {
         }
     }
 
-    /// Runs an action as soon as no image is being saved; not at all if saving fails.
+    /// {@return whether images or presets are being saved}
+    public boolean isSaving() {
+        return this.saves.countProperty().get() > 0;
+    }
+
+    /// Runs an action as soon as no image or preset is being saved; not at all if saving fails.
     ///
     /// @param action the action, such as closing the window
     public void afterSaving(final Runnable action) {
-        if (this.saving.get() == 0) {
-            action.run();
-        } else {
-            this.afterSaving = action;
-        }
+        this.saves.afterwards(action);
     }
 
     /// {@return the images with changes that are not saved, the one in the front first}
@@ -432,11 +421,11 @@ public final class MainViewModel {
     /// {@return a note about the files that are still being read or written as text, empty if there are none}
     public ObservableValue<String> loadingText() {
         return Bindings.createStringBinding(() -> {
-            if (this.saving.get() > 0) {
+            if (isSaving()) {
                 return Messages.format("status.saving");
             }
             return this.loading.get() == 0 ? "" : Messages.format("status.loading", this.loading.get());
-        }, this.saving, this.loading);
+        }, this.saves.countProperty(), this.loading);
     }
 
     /// {@return the picture to show: the result or the original of the image in the front, `null` without an image}

@@ -1,5 +1,6 @@
 package name.ulbricht.pixelmatrix.view;
 
+import javafx.application.Platform;
 import javafx.css.PseudoClass;
 import javafx.fxml.FXML;
 import javafx.scene.Node;
@@ -47,19 +48,29 @@ final class ChainController {
         this.stepList.setOnDragOver(this::acceptPreset);
         this.stepList.setOnDragDropped(event -> dropPreset(event, this.viewModel.getRows().size()));
         final var selection = this.stepList.getSelectionModel();
-        this.viewModel.selectedProperty().subscribe(index -> {
-            if (selection.getSelectedIndex() != index.intValue()) {
-                selection.clearAndSelect(index.intValue());
-                this.stepList.scrollTo(index.intValue());
+        this.viewModel.selectedProperty().subscribe(_ -> showSelection());
+        selection.selectedIndexProperty().subscribe(index -> {
+            this.viewModel.select(index.intValue());
+            if (index.intValue() < 0) {
+                // the user can remove the selection of the list, but there is always a selected step
+                Platform.runLater(this::showSelection);
             }
         });
-        selection.selectedIndexProperty().subscribe(index -> this.viewModel.select(index.intValue()));
 
         this.addButton.disableProperty().bind(this.viewModel.canAdd().not());
         this.upButton.disableProperty().bind(this.viewModel.canMoveUp().not());
         this.downButton.disableProperty().bind(this.viewModel.canMoveDown().not());
         this.duplicateButton.disableProperty().bind(this.viewModel.canEdit().not());
         this.removeButton.disableProperty().bind(this.viewModel.canEdit().not());
+    }
+
+    private void showSelection() {
+        final var selection = this.stepList.getSelectionModel();
+        final var index = this.viewModel.selectedProperty().get();
+        if (selection.getSelectedIndex() != index) {
+            selection.clearAndSelect(index);
+            this.stepList.scrollTo(index);
+        }
     }
 
     private void acceptPreset(final DragEvent event) {

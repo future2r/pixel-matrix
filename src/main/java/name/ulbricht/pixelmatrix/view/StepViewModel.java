@@ -52,14 +52,14 @@ final class StepViewModel {
     private final NumberInput offset = new NumberInput(this.format,
             value -> change(step -> withOffset(step, value), "offset"));
     private boolean updating;
+    private boolean changing;
 
     StepViewModel(final ObservableValue<ImageViewModel> image) {
         this.image = image;
-        // invalid input belongs to a step, so it must not stay when another one is shown
-        image.flatMap(ImageViewModel::chainProperty).map(ChainState::selected).subscribe(_ -> show(true));
         image.subscribe(_ -> show(true));
         this.verticalShown.subscribe(_ -> show(true));
-        image.flatMap(ImageViewModel::chainProperty).subscribe(_ -> show(false));
+        // invalid input belongs to a step, so it stays only while the editor itself changes this step
+        image.flatMap(ImageViewModel::chainProperty).subscribe(_ -> show(!this.changing));
 
         this.size.subscribe(value -> change(step -> withSize(step, value), null));
         this.automaticDivisor.subscribe(value -> change(step -> withAutomaticDivisor(step, value), null));
@@ -77,11 +77,14 @@ final class StepViewModel {
             return true;
         }
         final var current = this.image.getValue();
+        this.changing = true;
         try {
             current.changeSelectedStep(change.apply(current.getChain().selectedStep().orElseThrow()), value);
             return true;
         } catch (IllegalArgumentException _) {
             return false;
+        } finally {
+            this.changing = false;
         }
     }
 

@@ -2,6 +2,7 @@ package name.ulbricht.pixelmatrix.view;
 
 import java.io.File;
 import java.nio.file.Path;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
@@ -42,6 +43,7 @@ import name.ulbricht.pixelmatrix.Messages;
 import name.ulbricht.pixelmatrix.engine.EngineType;
 import name.ulbricht.pixelmatrix.image.ImageFiles;
 import name.ulbricht.pixelmatrix.image.SampleImage;
+import name.ulbricht.pixelmatrix.matrix.Chain;
 import name.ulbricht.pixelmatrix.settings.Appearance;
 import name.ulbricht.pixelmatrix.settings.Settings.Side;
 
@@ -482,31 +484,49 @@ public final class MainViewController {
     }
 
     private void close(final ImageViewModel image) {
-        final var modified = image.modifiedProperty().get() ? List.of(image) : List.<ImageViewModel>of();
-        askUnsaved(modified, () -> this.viewModel.close(image));
+        if (image.modifiedProperty().get()) {
+            // asks again if the image was changed while it was being saved
+            askUnsaved(image, () -> close(image), () -> this.viewModel.close(image));
+        } else {
+            this.viewModel.close(image);
+        }
     }
 
     @FXML
     private void handleExit() {
-        askUnsaved(this.viewModel.getModifiedImages(), () ->
-                this.viewModel.afterSaving(() -> this.rootPane.getScene().getWindow().hide()));
+        exit(new HashMap<>());
     }
 
-    /// Asks about the changes of images, one after the other.
+    /// Closes the window after asking about the changes of all images, one after the other.
     ///
-    /// @param images the images with changes
-    /// @param action runs after all of them have been saved or given up; not at all if the user cancels
-    private void askUnsaved(final List<ImageViewModel> images, final Runnable action) {
-        if (images.isEmpty()) {
-            action.run();
-            return;
+    /// @param discarded the chains the user does not want to save
+    private void exit(final Map<ImageViewModel, Chain> discarded) {
+        final var unsaved = this.viewModel.getModifiedImages().stream()
+                .filter(image -> !image.getChain().chain().equals(discarded.get(image))).findFirst();
+        if (unsaved.isPresent()) {
+            final var image = unsaved.get();
+            askUnsaved(image, () -> exit(discarded), () -> {
+                discarded.put(image, image.getChain().chain());
+                exit(discarded);
+            });
+        } else if (this.viewModel.isSaving()) {
+            // images may be changed until then
+            this.viewModel.afterSaving(() -> exit(discarded));
+        } else {
+            this.rootPane.getScene().getWindow().hide();
         }
-        final var image = images.getFirst();
-        final Runnable next = () -> askUnsaved(images.subList(1, images.size()), action);
+    }
+
+    /// Asks about the changes of an image.
+    ///
+    /// @param image     the image, which comes to the front
+    /// @param onSaved   runs after the image was saved
+    /// @param onDiscard runs if the user does not want to save it
+    private void askUnsaved(final ImageViewModel image, final Runnable onSaved, final Runnable onDiscard) {
         this.viewModel.selectedProperty().set(image);
         final Runnable reaction = switch (this.dialogs.askUnsaved(image.getName())) {
-            case SAVE -> () -> save(image, next);
-            case DISCARD -> next;
+            case SAVE -> () -> save(image, onSaved);
+            case DISCARD -> onDiscard;
             case CANCEL -> () -> { };
         };
         reaction.run();

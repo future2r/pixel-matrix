@@ -116,7 +116,10 @@ final class LibraryController {
         // a search shows everything it has found
         final var searching = !this.searchField.getText().isBlank();
         item.setExpanded(searching || !this.collapsed.contains(section.text()));
-        item.expandedProperty().subscribe(expanded -> {
+        item.expandedProperty().subscribe((_, expanded) -> {
+            if (searching) {
+                return;
+            }
             if (expanded) {
                 this.collapsed.remove(section.text());
             } else {

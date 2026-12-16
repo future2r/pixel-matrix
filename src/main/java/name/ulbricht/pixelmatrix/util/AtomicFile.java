@@ -33,7 +33,8 @@ public final class AtomicFile {
     public static void write(final Path target, final Content content) throws IOException {
         // a link stays a link
         final var file = Files.exists(target) ? target.toRealPath() : target.toAbsolutePath();
-        final var temporary = file.resolveSibling(file.getFileName() + "." + UUID.randomUUID() + ".tmp");
+        // without the name of the target, which may already have the largest possible length
+        final var temporary = file.resolveSibling(UUID.randomUUID() + ".tmp");
         try {
             try (var output = Files.newOutputStream(temporary, StandardOpenOption.CREATE_NEW,
                     StandardOpenOption.WRITE)) {

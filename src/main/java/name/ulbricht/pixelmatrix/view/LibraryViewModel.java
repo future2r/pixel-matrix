@@ -41,6 +41,7 @@ final class LibraryViewModel {
     private final ChainViewModel chain;
     private final PresetLibrary library;
     private final Threads threads;
+    private final RunningSaves saves;
     private final List<Entry> builtIn = BuiltInPresets.all().stream().map(Entry::new).toList();
     private final StringProperty search = new SimpleStringProperty(this, "search", "");
     private final ReadOnlyObjectWrapper<List<Section>> sections =
@@ -102,15 +103,17 @@ final class LibraryViewModel {
     /// @param chain   receives the presets
     /// @param library the presets of the user
     /// @param threads where the work is done
+    /// @param saves   counts the files that are being written
     LibraryViewModel(final ObservableValue<ImageViewModel> image, final ChainViewModel chain,
-            final PresetLibrary library, final Threads threads) {
+            final PresetLibrary library, final Threads threads, final RunningSaves saves) {
         this.image = image;
         this.chain = chain;
         this.library = library;
         this.threads = threads;
+        this.saves = saves;
         this.search.subscribe(_ -> filter());
         image.subscribe(_ -> refreshThumbnails());
-        run(() -> { }, _ -> { });
+        this.threads.library().execute(() -> load(_ -> { }));
     }
 
     /// The text in the search field; only presets that contain all of its words are listed.
@@ -287,19 +290,33 @@ final class LibraryViewModel {
 
     /// Changes files in the background and then reads the presets again.
     private void run(final Action action, final Consumer<String> onFailure) {
+        this.saves.start();
         this.threads.library().execute(() -> {
+            Runnable report = () -> { };
+            var successful = false;
             try {
                 action.run();
+                successful = true;
             } catch (final IOException e) {
-                this.threads.userInterface().execute(() -> onFailure.accept(describe(e)));
+                report = () -> onFailure.accept(describe(e));
+            } finally {
+                finish(successful, report);
             }
-            try {
-                final var content = this.library.load();
-                this.threads.userInterface().execute(() -> show(content));
-            } catch (final IOException e) {
-                this.threads.userInterface().execute(() -> onFailure.accept(describe(e)));
-            }
+            load(onFailure);
         });
+    }
+
+    private void finish(final boolean successful, final Runnable report) {
+        this.threads.userInterface().execute(() -> this.saves.finish(successful, report));
+    }
+
+    private void load(final Consumer<String> onFailure) {
+        try {
+            final var content = this.library.load();
+            this.threads.userInterface().execute(() -> show(content));
+        } catch (final IOException e) {
+            this.threads.userInterface().execute(() -> onFailure.accept(describe(e)));
+        }
     }
 
     private static String describe(final IOException exception) {

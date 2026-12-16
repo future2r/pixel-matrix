@@ -342,4 +342,43 @@ class LaboratoryTest {
     private List<String> names() {
         return this.chain.getRows().stream().map(row -> row.text().getValue()).toList();
     }
+
+    @Test
+    void invalidInputDoesNotMoveToAnotherStep() {
+        this.chain.addConvolution();
+        this.chain.addConvolution();
+        this.chain.select(0);
+        final var field = this.step.fieldsProperty().get().inputs().getFirst();
+        field.textProperty().set("x");
+        assertFalse(field.validProperty().get());
+        this.step.fieldsProperty().get().inputs().get(1).textProperty().set("2");
+        assertEquals("x", field.textProperty().get());
+
+        this.chain.remove();
+        assertEquals("0", this.step.fieldsProperty().get().inputs().getFirst().textProperty().get());
+        assertTrue(this.step.fieldsProperty().get().inputs().getFirst().validProperty().get());
+    }
+
+    @Test
+    void theLensShowsSumsThatAreTooLarge() {
+        this.chain.addGradient();
+        this.image.movePointer(5, 5);
+        this.step.fieldsProperty().get().inputs().get(4).textProperty().set("1" + "0".repeat(30));
+        calculate();
+        assertTrue(this.lens.contentProperty().get().lines().get(1).endsWith("= ∞"),
+                this.lens.contentProperty().get().lines()::toString);
+    }
+
+    @Test
+    void thePointerFollowsTheZoom() {
+        this.image.movePointer(15, 5);
+        assertEquals(new Pixel(15, 5), this.image.pointerProperty().get());
+        this.image.zoomTo(5);
+        assertEquals(new Pixel(11, 5), this.image.pointerProperty().get());
+        this.image.togglePin();
+        assertEquals(new Pixel(11, 5), this.image.pinnedProperty().get());
+        this.image.removePointer();
+        this.image.zoomTo(1);
+        assertNull(this.image.pointerProperty().get());
+    }
 }

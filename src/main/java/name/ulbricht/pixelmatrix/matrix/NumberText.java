@@ -65,9 +65,14 @@ public final class NumberText {
 
     /// {@return the number with at most the given number of digits after the separator}
     ///
+    /// Sums of very large numbers may be infinite (∞) or undefined (?).
+    ///
     /// @param value    the number
     /// @param decimals the largest number of digits after the separator
     public String formatRounded(final double value, final int decimals) {
+        if (!Double.isFinite(value)) {
+            return Double.isNaN(value) ? "?" : value < 0 ? "-∞" : "∞";
+        }
         return toText(BigDecimal.valueOf(value).setScale(decimals, RoundingMode.HALF_UP));
     }
 

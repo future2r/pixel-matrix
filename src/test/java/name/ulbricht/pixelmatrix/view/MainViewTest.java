@@ -11,6 +11,7 @@ import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
@@ -58,6 +59,7 @@ import org.junit.jupiter.api.io.TempDir;
 import name.ulbricht.pixelmatrix.image.ImageFiles;
 import name.ulbricht.pixelmatrix.image.ImageFormat;
 import name.ulbricht.pixelmatrix.image.SampleImage;
+import name.ulbricht.pixelmatrix.matrix.Chain;
 import name.ulbricht.pixelmatrix.preset.BuiltInPresets;
 import name.ulbricht.pixelmatrix.settings.Appearance;
 import name.ulbricht.pixelmatrix.settings.InMemoryPreferencesFactory;
@@ -342,9 +344,88 @@ class MainViewTest {
         assertFalse(Arrays.equals(before, Files.readAllBytes(file)));
     }
 
+    @Test
+    void changesDuringSavingAreNotLost() throws Exception {
+        final var tasks = new ArrayList<Runnable>();
+        final var window = onFxThread(() -> new Window(TestModels.create(this.folder, tasks::add, Runnable::run)));
+        final var image = onFxThread(() -> {
+            window.viewModel.open(SampleImage.SHAPES);
+            tasks.removeFirst().run();
+            return window.image();
+        });
+        final var stage = onFxThread(() -> {
+            final var shown = new Stage();
+            shown.setScene(window.scene);
+            shown.show();
+            image.markSaved(new SaveTarget(this.folder.resolve("a.png"), ImageFormat.PNG, 1), Chain.EMPTY);
+            window.viewModel.getChain().addGradient();
+            return shown;
+        });
+        answer(stage, "Save");
+        Platform.runLater(() -> {
+            window.viewModel.getChain().addColor();
+            tasks.removeFirst().run();
+        });
+        // the next question is about the change made in the meantime
+        press(stage, "Cancel");
+        assertTrue(onFxThread(stage::isShowing));
+        assertTrue(onFxThread(() -> image.modifiedProperty().get()));
+        answer(stage, "Discard");
+        assertFalse(onFxThread(stage::isShowing));
+    }
+
+    @Test
+    void horizontalScrollingKeepsTheImageFitted() throws Exception {
+        onFxThread(() -> {
+            final var window = new Window(this.folder);
+            window.open(TestImages.write(this.folder, "image.png", 30, 20));
+            window.menuItem("Fit to window").fire();
+            final var zoom = window.image().getViewport().zoom();
+            window.scroll(40, 0, 10, 10);
+            window.image().resizeView(60, 40);
+            assertEquals(2, window.image().getViewport().zoom(), 1e-9);
+            assertTrue(zoom > 2);
+            return null;
+        });
+    }
+
+    @Test
+    void aSearchKeepsCollapsedGroups() throws Exception {
+        onFxThread(() -> {
+            final var window = new Window(this.folder);
+            final var tree = (TreeView<?>) window.root.lookup("#presetTree");
+            tree.getRoot().getChildren().getFirst().setExpanded(false);
+            window.viewModel.getLibrary().searchProperty().set("sharpen");
+            assertTrue(tree.getRoot().getChildren().getFirst().isExpanded());
+            window.viewModel.getLibrary().searchProperty().set("");
+            assertFalse(tree.getRoot().getChildren().getFirst().isExpanded());
+            assertTrue(tree.getRoot().getChildren().get(1).isExpanded());
+            return null;
+        });
+    }
+
+    @Test
+    void theListAlwaysShowsTheSelectedStep() throws Exception {
+        final var list = onFxThread(() -> {
+            final var window = new Window(this.folder);
+            window.open(TestImages.write(this.folder, "image.png", 30, 20));
+            window.viewModel.getChain().addGradient();
+            window.viewModel.getChain().addColor();
+            final var steps = (ListView<?>) window.root.lookup("#stepList");
+            steps.getSelectionModel().clearSelection();
+            return steps;
+        });
+        assertEquals(1, onFxThread(() -> list.getSelectionModel().getSelectedIndex()));
+    }
+
     /// Closes a window and presses a button of the dialog that appears.
     private static void answer(final Stage stage, final String text) throws Exception {
         Platform.runLater(() -> stage.fireEvent(new WindowEvent(stage, WindowEvent.WINDOW_CLOSE_REQUEST)));
+        press(stage, text);
+    }
+
+    /// Presses a button of the dialog over a window.
+    private static void press(final Stage stage, final String text) throws Exception {
         onFxThread(() -> {
             final var pane = javafx.stage.Window.getWindows().stream().filter(window -> window != stage)
                     .map(window -> window.getScene().getRoot())
@@ -621,7 +702,11 @@ class MainViewTest {
         private final Scene scene;
 
         Window(final Path folder) throws IOException {
-            this.viewModel = TestModels.create(folder);
+            this(TestModels.create(folder));
+        }
+
+        Window(final MainViewModel viewModel) throws IOException {
+            this.viewModel = viewModel;
             this.root = MainView.load(this.viewModel);
             this.scene = new Scene(this.root, WIDTH, HEIGHT);
             layout();
@@ -667,10 +752,14 @@ class MainViewTest {
         }
 
         void scroll(final double delta, final double x, final double y) {
+            scroll(0, delta, x, y);
+        }
+
+        void scroll(final double horizontal, final double delta, final double x, final double y) {
             final var point = pane().localToScene(x, y);
             pane().fireEvent(new ScrollEvent(ScrollEvent.SCROLL, point.getX(), point.getY(), x, y, false, false, false,
                     false, false, false,
-                    0, delta, 0, delta, ScrollEvent.HorizontalTextScrollUnits.NONE, 0,
+                    horizontal, delta, horizontal, delta, ScrollEvent.HorizontalTextScrollUnits.NONE, 0,
                     ScrollEvent.VerticalTextScrollUnits.NONE, 0, 0, null));
         }
 
