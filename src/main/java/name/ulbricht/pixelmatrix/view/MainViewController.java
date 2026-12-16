@@ -64,6 +64,8 @@ public final class MainViewController {
     @FXML
     private Label emptyLabel;
     @FXML
+    private MenuItem openMenuItem;
+    @FXML
     private MenuItem saveMenuItem;
     @FXML
     private MenuItem saveAsMenuItem;
@@ -103,6 +105,8 @@ public final class MainViewController {
     private RadioMenuItem lightMenuItem;
     @FXML
     private RadioMenuItem darkMenuItem;
+    @FXML
+    private Button openButton;
     @FXML
     private Button saveButton;
     @FXML
@@ -210,6 +214,10 @@ public final class MainViewController {
         this.fitMenuItem.setAccelerator(new DigitCombination(KeyCode.DIGIT0));
         this.originalSizeMenuItem.setAccelerator(new DigitCombination(KeyCode.DIGIT1));
         this.saveButton.disableProperty().bind(nothingOpen);
+        Map.of(this.openButton, this.openMenuItem, this.saveButton, this.saveMenuItem, this.undoButton,
+                this.undoMenuItem, this.redoButton, this.redoMenuItem).forEach((button, item) ->
+                        button.setTooltip(new Tooltip(Messages.format("tool.hint", button.getAccessibleText(),
+                                item.getAccelerator().getDisplayText()))));
         this.gridMenuItem.selectedProperty().bindBidirectional(this.viewModel.gridVisibleProperty());
     }
 

@@ -2,6 +2,7 @@ package name.ulbricht.pixelmatrix.view;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -351,6 +352,21 @@ class MainViewTest {
             final var type = pane.getButtonTypes().stream().filter(button -> button.getText().equals(text))
                     .findFirst().orElseThrow();
             ((Button) pane.lookupButton(type)).fire();
+            return null;
+        });
+    }
+
+    @Test
+    void toolBarButtonsHaveAPictureAndAHint() throws Exception {
+        onFxThread(() -> {
+            final var window = new Window(this.folder);
+            final var buttons = window.root.lookupAll(".icon-bar .button").stream().map(Button.class::cast).toList();
+            assertEquals(5, buttons.size());
+            for (final var button : buttons) {
+                assertNotNull(((Region) button.getGraphic()).getShape(), button.getAccessibleText());
+                assertNotNull(button.getTooltip(), button.getAccessibleText());
+            }
+            assertEquals("Open (Ctrl+O)", buttons.getFirst().getTooltip().getText());
             return null;
         });
     }

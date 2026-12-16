@@ -8,6 +8,7 @@
 <?import javafx.scene.control.MenuItem?>
 <?import javafx.scene.control.RadioMenuItem?>
 <?import javafx.scene.control.ScrollPane?>
+<?import javafx.scene.control.Separator?>
 <?import javafx.scene.control.SeparatorMenuItem?>
 <?import javafx.scene.control.Slider?>
 <?import javafx.scene.control.SplitPane?>
@@ -31,7 +32,7 @@
         <VBox>
             <MenuBar fx:id="menuBar">
                 <Menu text="%menu.file">
-                    <MenuItem text="%menu.file.open" accelerator="Shortcut+O" onAction="#handleOpen" />
+                    <MenuItem fx:id="openMenuItem" text="%menu.file.open" accelerator="Shortcut+O" onAction="#handleOpen" />
                     <Menu fx:id="recentMenu" text="%menu.file.recent" />
                     <Menu fx:id="samplesMenu" text="%menu.file.samples" />
                     <SeparatorMenuItem />
@@ -85,13 +86,33 @@
                     </Menu>
                 </Menu>
             </MenuBar>
-            <ToolBar>
-                <Button text="%tool.open" onAction="#handleOpen" />
-                <Button fx:id="saveButton" text="%tool.save" onAction="#handleSave" />
-                <Button fx:id="undoButton" text="%tool.undo" onAction="#handleUndo" />
-                <Button fx:id="redoButton" text="%tool.redo" onAction="#handleRedo" />
-                <Region HBox.hgrow="ALWAYS" />
-                <Button fx:id="originalButton" text="%tool.original">
+            <ToolBar styleClass="icon-bar">
+                <Button fx:id="openButton" accessibleText="%tool.open" onAction="#handleOpen">
+                    <graphic>
+                        <Region styleClass="icon, open-icon" />
+                    </graphic>
+                </Button>
+                <Button fx:id="saveButton" accessibleText="%tool.save" onAction="#handleSave">
+                    <graphic>
+                        <Region styleClass="icon, save-icon" />
+                    </graphic>
+                </Button>
+                <Separator />
+                <Button fx:id="undoButton" accessibleText="%tool.undo" onAction="#handleUndo">
+                    <graphic>
+                        <Region styleClass="icon, undo-icon" />
+                    </graphic>
+                </Button>
+                <Button fx:id="redoButton" accessibleText="%tool.redo" onAction="#handleRedo">
+                    <graphic>
+                        <Region styleClass="icon, redo-icon" />
+                    </graphic>
+                </Button>
+                <Separator />
+                <Button fx:id="originalButton" accessibleText="%tool.original">
+                    <graphic>
+                        <Region styleClass="icon, original-icon" />
+                    </graphic>
                     <tooltip>
                         <Tooltip text="%tool.original.hint" />
                     </tooltip>
