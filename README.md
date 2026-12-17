@@ -5,8 +5,6 @@ an image, change any number and see the effect.
 
 ![Pixel Matrix: the sample landscape with the preset Comic, the matrix of its first step and the pixel lens](docs/screenshot.png)
 
-Version 1.0.0 is not released yet.
-
 ## Matrices
 
 | Step | Calculation per color channel |
@@ -123,9 +121,8 @@ A release is a commit whose POM carries the version without `-SNAPSHOT`, with a 
 jpackage requires). The next commit moves on to the next `-SNAPSHOT` version. The example releases `1.0.0` from an
 up-to-date `main` without local changes; the quotes are needed in PowerShell.
 
-1. Set the release version, and remove the sentence that it is not released yet from the top of this file. The
-   property `app.version` in `pom.xml` never has the suffix `-SNAPSHOT` and must already be the same version; if not,
-   set it as in step 4.
+1. Set the release version. The property `app.version` in `pom.xml` never has the suffix `-SNAPSHOT` and must already
+   be the same version; if not, set it as in step 4.
 
    ```
    ./mvnw versions:set "-DnewVersion=1.0.0" "-DgenerateBackupPoms=false"
