@@ -567,6 +567,11 @@ public final class MainViewController {
     }
 
     @FXML
+    private void handleAbout() {
+        this.dialogs.showAbout(new AboutViewModel());
+    }
+
+    @FXML
     private void handleUndo() {
         this.viewModel.undo();
     }

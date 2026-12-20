@@ -199,6 +199,37 @@
     -fx-shape: "M0.5 8 Q4 3 8 3 Q12 3 15.5 8 Q12 13 8 13 Q4 13 0.5 8 Z M8 4.8 A3.2 3.2 0 0 0 8 11.2 A3.2 3.2 0 0 0 8 4.8 Z M8 6.4 A1.6 1.6 0 0 1 8 9.6 A1.6 1.6 0 0 1 8 6.4 Z";
 }
 
+.about-content {
+    -fx-spacing: 0.8em;
+}
+
+.about-header {
+    -fx-spacing: 1.2em;
+    -fx-alignment: top-left;
+}
+
+.about-text {
+    -fx-spacing: 0.3em;
+}
+
+.about-name {
+    -fx-font-size: 1.5em;
+    -fx-font-weight: bold;
+}
+
+.about-description {
+    -fx-pref-width: 24em;
+}
+
+.about-grid {
+    -fx-hgap: 1.5em;
+    -fx-vgap: 0.3em;
+}
+
+.about-key {
+    -fx-opacity: 0.7;
+}
+
 @media (prefers-color-scheme: dark) {
     .root {
         -fx-base: #3b3b3b;

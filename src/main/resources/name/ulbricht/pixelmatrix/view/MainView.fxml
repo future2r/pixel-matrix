@@ -101,6 +101,9 @@
                             toggleGroup="$engineGroup" />
                     </Menu>
                 </Menu>
+                <Menu text="%menu.help">
+                    <MenuItem text="%menu.help.about" onAction="#handleAbout" />
+                </Menu>
             </MenuBar>
             <ToolBar styleClass="icon-bar">
                 <Button fx:id="openButton" accessibleText="%tool.open" onAction="#handleOpen">

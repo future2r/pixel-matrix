@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import javafx.scene.control.ButtonType?>
+<?import javafx.scene.control.DialogPane?>
+<?import javafx.scene.control.Label?>
+<?import javafx.scene.control.Separator?>
+<?import javafx.scene.image.Image?>
+<?import javafx.scene.image.ImageView?>
+<?import javafx.scene.layout.ColumnConstraints?>
+<?import javafx.scene.layout.GridPane?>
+<?import javafx.scene.layout.HBox?>
+<?import javafx.scene.layout.VBox?>
+
+<fx:root type="DialogPane" xmlns="http://javafx.com/javafx/27" xmlns:fx="http://javafx.com/fxml/1"
+    styleClass="about-pane">
+    <content>
+        <VBox styleClass="about-content">
+            <HBox styleClass="about-header">
+                <!-- twice the size, so that it stays sharp on scaled screens -->
+                <ImageView fitWidth="64" fitHeight="64" preserveRatio="true" smooth="true">
+                    <Image url="@../icons/app-128.png" />
+                </ImageView>
+                <VBox styleClass="about-text" HBox.hgrow="ALWAYS">
+                    <Label text="%app.title" styleClass="about-name" />
+                    <Label fx:id="versionLabel" />
+                    <Label text="%about.description" styleClass="about-description" wrapText="true" minHeight="-Infinity" />
+                </VBox>
+            </HBox>
+            <Separator />
+            <GridPane styleClass="about-grid">
+                <columnConstraints>
+                    <ColumnConstraints />
+                    <ColumnConstraints hgrow="ALWAYS" />
+                </columnConstraints>
+                <Label text="%about.java" styleClass="about-key" GridPane.rowIndex="0" GridPane.columnIndex="0" />
+                <Label fx:id="javaLabel" GridPane.rowIndex="0" GridPane.columnIndex="1" />
+                <Label text="%about.javaFx" styleClass="about-key" GridPane.rowIndex="1" GridPane.columnIndex="0" />
+                <Label fx:id="javaFxLabel" GridPane.rowIndex="1" GridPane.columnIndex="1" />
+                <Label text="%about.system" styleClass="about-key" GridPane.rowIndex="2" GridPane.columnIndex="0" />
+                <Label fx:id="systemLabel" GridPane.rowIndex="2" GridPane.columnIndex="1" />
+            </GridPane>
+        </VBox>
+    </content>
+    <buttonTypes>
+        <ButtonType text="%about.close" buttonData="CANCEL_CLOSE" />
+    </buttonTypes>
+</fx:root>

@@ -66,6 +66,13 @@ final class Dialogs {
         return dialog;
     }
 
+    /// Shows the dialog about the application without waiting for the user.
+    void showAbout(final AboutViewModel viewModel) {
+        final var dialog = new Dialog<Void>();
+        dialog.setDialogPane(new AboutPane(viewModel));
+        prepare(dialog, Messages.format("about.title"), null).show();
+    }
+
     /// Asks a question whose only other answer is to cancel.
     boolean confirm(final String title, final String header, final String text, final String action) {
         final var confirmed = new ButtonType(action, ButtonData.OK_DONE);

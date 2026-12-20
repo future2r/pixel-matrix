@@ -78,7 +78,8 @@ and three numbers as `offset`. Numbers may also be fractions as text, such as `"
 | `F8`, `F9` | show or hide the library, the laboratory |
 
 The View menu selects the color scheme and the engine. Two engines calculate the same pixels: one in plain Java, one with
-the Vector API of the JDK; as that is an incubator module, the JVM prints a warning at the start. The application
+the Vector API of the JDK; as that is an incubator module, the JVM prints a warning at the start. Help > About Pixel
+Matrix shows the version of the application and the versions of Java, JavaFX and the operating system. The application
 remembers its window and view, and its texts are German on a German system, otherwise English.
 
 ## Requirements

@@ -34,7 +34,6 @@ import javafx.scene.Parent;
 import javafx.scene.Scene;
 import javafx.scene.control.Alert.AlertType;
 import javafx.scene.control.Button;
-import javafx.scene.control.ButtonType;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.CheckMenuItem;
 import javafx.scene.control.DialogPane;
@@ -844,6 +843,37 @@ class MainViewTest {
     }
 
     @Test
+    void theHelpMenuShowsTheDialogAboutTheApplication() throws Exception {
+        final var window = onFxThread(() -> new Window(this.folder));
+        final var stage = onFxThread(() -> {
+            final var shown = new Stage();
+            shown.setScene(window.scene);
+            shown.show();
+            window.menuItem("About Pixel Matrix…").fire();
+            return shown;
+        });
+        Thread.sleep(300);
+        onFxThread(() -> {
+            final var pane = javafx.stage.Window.getWindows().stream().map(other -> other.getScene().getRoot())
+                    .filter(AboutPane.class::isInstance).map(AboutPane.class::cast).findFirst().orElseThrow();
+            final var dialog = pane.getScene().getWindow();
+            assertSame(stage, ((Stage) dialog).getOwner());
+            assertEquals("About Pixel Matrix", ((Stage) dialog).getTitle());
+            final var about = new AboutViewModel();
+            assertEquals(about.getVersionText(), ((Label) pane.lookup("#versionLabel")).getText());
+            assertEquals(Runtime.version().toString(), ((Label) pane.lookup("#javaLabel")).getText());
+            assertEquals(about.getSystemText(), ((Label) pane.lookup("#systemLabel")).getText());
+            assertTrue(pane.getScene().getStylesheets().stream().anyMatch(sheet -> sheet.endsWith("MainView.css")));
+            final var close = (Button) pane.lookupButton(pane.getButtonTypes().getFirst());
+            assertEquals("Close", close.getText());
+            close.fire();
+            assertFalse(dialog.isShowing());
+            stage.close();
+            return null;
+        });
+    }
+
+    @Test
     void toolBarButtonsHaveAPictureAndAHint() throws Exception {
         onFxThread(() -> {
             final var window = new Window(this.folder);
@@ -973,6 +1003,7 @@ class MainViewTest {
             window.save(target.resolve("dark-gradient.png"), () -> window.viewModel.getChain().addGradient());
             final var dialogs = new Dialogs(window.root);
             saveDialog(target.resolve("dark-dialog.png"), () -> dialogs.askUnsaved("bild.png"));
+            saveDialog(target.resolve("dark-about.png"), () -> dialogs.showAbout(new AboutViewModel()));
             onFxThread(() -> {
                 ((MenuBar) window.root.lookup("#menuBar")).getMenus().get(2).show();
                 return null;
@@ -1060,6 +1091,7 @@ class MainViewTest {
         saveDialog(target.resolve("dialog-unsaved.png"), () -> dialogs.askUnsaved("image.png"));
         saveDialog(target.resolve("dialog-quality.png"), () -> dialogs.askQuality(0.9));
         saveDialog(target.resolve("dialog-name.png"), dialogs::askPresetName);
+        saveDialog(target.resolve("dialog-about.png"), () -> dialogs.showAbout(new AboutViewModel()));
         onFxThread(() -> {
             stage.close();
             return null;
@@ -1112,7 +1144,9 @@ class MainViewTest {
             final var pane = javafx.stage.Window.getWindows().stream().map(window -> window.getScene().getRoot())
                     .filter(DialogPane.class::isInstance).map(DialogPane.class::cast).findFirst().orElseThrow();
             final var snapshot = pane.getScene().snapshot(null);
-            ((Button) pane.lookupButton(ButtonType.CANCEL)).fire();
+            final var cancel = pane.getButtonTypes().stream().filter(type -> type.getButtonData().isCancelButton())
+                    .findFirst().orElseThrow();
+            ((Button) pane.lookupButton(cancel)).fire();
             return snapshot;
         });
         ImageFiles.write(ImageExchange.fromFx(picture), file, ImageFormat.PNG, 1);
