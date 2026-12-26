@@ -1,7 +1,7 @@
 # Pixel Matrix
 
 Laboratory for image matrices (convolution, gradient, color) with Java 27 and JavaFX 27.
-Features: `README.md`.
+Calculation and file formats: `README.md`.
 
 ## Build
 
@@ -78,6 +78,7 @@ Features: `README.md`.
 
 - Tests run in English on the headless platform of JavaFX (`test.jvm.options`) and need no display; keep it that way.
 - Tests create view models with `TestModels`, which never touches the presets of the user.
-- Never edit generated files by hand: `docs/screenshot.png` (again after visible changes) and the icons; commands in
-  `README.md`.
+- Never edit generated files by hand. `docs/screenshot.png`, again after visible changes:
+  `mvnw test -Dtest=MainViewTest#writeReadmeScreenshot -Dscreenshot=docs/screenshot.png`. Icons:
+  `java tools/IconGenerator.java`.
 - A tag `vX.Y.Z` publishes a release; steps: "Releases" in `README.md`.

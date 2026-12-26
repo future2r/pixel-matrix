@@ -1098,7 +1098,7 @@ class MainViewTest {
         });
     }
 
-    /// Writes the picture at the top of `README.md`; see there for the command.
+    /// Writes the picture at the top of `README.md`; see `CLAUDE.md` for the command.
     @Test
     @EnabledIfSystemProperty(named = "screenshot", matches = ".+")
     void writeReadmeScreenshot() throws Exception {
