@@ -5,51 +5,6 @@ an image, change any number and see the effect.
 
 ![Pixel Matrix: the sample landscape with the preset Comic, the matrix of its first step and the pixel lens](docs/screenshot.png)
 
-## Matrices
-
-| Step | Calculation per color channel |
-|---|---|
-| Convolution (3×3, 5×5, 7×7) | sum of (neighbor × matrix value) / divisor + offset |
-| Gradient | two convolutions x and y, combined as √(x² + y²) / divisor |
-| Color | new R, G, B = 3×3 matrix × old R, G, B + offset column |
-
-The matrix lies on the pixels exactly as written; it is not mirrored first. Each result is limited to 0–255, mixed
-with the input according to the strength of the step, and rounded before the next step uses it. Alpha never changes.
-
-## Files
-
-- JPEG and BMP put transparent images on white. GIF keeps at most 256 colors and makes partly transparent pixels
-  completely transparent, WBMP keeps only black and white.
-- EXIF data is ignored and not saved, so photos marked as rotated appear unrotated. Of several images in a file, only
-  the first one is opened.
-
-## Presets
-
-A preset is a step or a chain. The previews in the library use a small copy of the image, so matrices reach further there
-than in the full size. Own presets are stored as one JSON file each in `%APPDATA%\Pixel Matrix` (Windows),
-`~/Library/Application Support/Pixel Matrix` (macOS) or `~/.config/pixel-matrix` (Linux):
-
-```json
-{
-  "format": 1,
-  "name": "Soft",
-  "steps": [
-    {
-      "type": "convolution",
-      "matrix": [[1, 2, 1], [2, 4, 2], [1, 2, 1]],
-      "divisor": "auto",
-      "offset": 0,
-      "edge": "repeat",
-      "strength": 0.5,
-      "enabled": true
-    }
-  ]
-}
-```
-
-A `gradient` has the matrices `horizontal` and `vertical` and a number as `divisor`; a `color` step has a 3×3 `matrix`
-and three numbers as `offset`. Numbers may also be fractions as text, such as `"1/9"`.
-
 ## Requirements
 
 JDK 27 as `JAVA_HOME` (Maven runs on it) and as a toolchain in `~/.m2/toolchains.xml` (compiling, tests, running and

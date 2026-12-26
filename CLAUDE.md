@@ -1,7 +1,6 @@
 # Pixel Matrix
 
 Laboratory for image matrices (convolution, gradient, color) with Java 27 and JavaFX 27.
-Calculation and file formats: `README.md`.
 
 ## Build
 
@@ -23,6 +22,7 @@ Calculation and file formats: `README.md`.
 - Run `mvnw verify` before every commit and commit only if it passes. Then review the diff for
   leftovers (debug output, commented-out code, missing tests).
 - Code, identifiers, Javadoc and all documentation are in English.
+- Documentation describes the current state briefly: no history, no user manual, nothing the code already says.
 - Doc comments are Markdown only (`///`, JEP 467); never write `/** */`.
 - Local variables use `var` wherever the type stays exactly the same (not with `null`, lambdas,
   array initializers, numeric widening or boxing).
@@ -55,6 +55,9 @@ Calculation and file formats: `README.md`.
 
 ### Calculation and drawing
 
+- A matrix lies on the pixels as written; it is not mirrored first. Each result is limited to 0–255, mixed with the input
+  by the strength of the step and rounded before the next step uses it. Alpha never changes.
+- EXIF data is ignored and not saved; of several images in a file, only the first one is opened.
 - `JavaEngine` and `VectorEngine` must deliver identical pixels: same order of additions, no fused multiply-add.
   `PixelTrace` repeats their calculation for one pixel. `EngineTest` and `CalculationTest` compare them.
 - `VectorEngine` is the only class that uses `jdk.incubator.vector`. The module is optional (`requires static`); obtain
