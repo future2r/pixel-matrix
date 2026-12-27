@@ -64,14 +64,15 @@ public final class ImageRenderer {
             }
             final var pixels = image.pixels();
             final var rowStart = row * image.width();
-            final var rowLine = grid && rows[y] != row;
+            final var isNewRow = rows[y] != row;
             for (var x = 0; x < width; x++) {
                 final var column = columns[x + 1];
                 if (column < 0 || column >= image.width()) {
                     target[start + x] = 0;
                 } else {
                     final var pixel = opaque(pixels[rowStart + column], x, y);
-                    target[start + x] = rowLine || grid && columns[x] != column ? gridLine(pixel) : pixel;
+                    final var isOnLine = grid && (isNewRow || columns[x] != column);
+                    target[start + x] = isOnLine ? gridLine(pixel) : pixel;
                 }
             }
         });

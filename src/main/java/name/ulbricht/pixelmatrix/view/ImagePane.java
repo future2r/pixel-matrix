@@ -105,19 +105,28 @@ public final class ImagePane extends Region {
         if (shown.getViewport().width() != width || shown.getViewport().height() != height) {
             shown.resizeView(width, height);
         }
+        resizeScreen(width, height);
+        this.screen.setFitWidth(width / scale);
+        this.screen.setFitHeight(height / scale);
+        draw(shown.getViewport());
+        layoutPin(shown.getViewport(), shown.pinnedProperty().get(), scale);
+    }
+
+    private void resizeScreen(final int width, final int height) {
         if (this.pixels == null || this.pixels.getWidth() != width || this.pixels.getHeight() != height) {
             this.pixels = new PixelBuffer<>(width, height, IntBuffer.allocate(width * height),
                     PixelFormat.getIntArgbPreInstance());
             this.screen.setImage(new WritableImage(this.pixels));
         }
-        this.screen.setFitWidth(width / scale);
-        this.screen.setFitHeight(height / scale);
+    }
+
+    private void draw(final Viewport viewport) {
         this.pixels.updateBuffer(buffer -> {
-            ImageRenderer.render(this.picture.get(), shown.getViewport().section(), this.gridVisible.get(),
+            ImageRenderer.render(this.picture.get(), viewport.section(), this.gridVisible.get(),
                     buffer.getBuffer().array());
+            // all of the buffer has changed
             return null;
         });
-        layoutPin(shown.getViewport(), shown.pinnedProperty().get(), scale);
     }
 
     private void layoutPin(final Viewport viewport, final Pixel pixel, final double scale) {

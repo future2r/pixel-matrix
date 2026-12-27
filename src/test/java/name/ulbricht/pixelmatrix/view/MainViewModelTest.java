@@ -38,6 +38,7 @@ class MainViewModelTest {
     private Path folder;
     private final List<OpenFailure> failures = new ArrayList<>();
     private final List<Optional<String>> saved = new ArrayList<>();
+    private final List<String> closed = new ArrayList<>();
     private final List<Runnable> background = new ArrayList<>();
     private MainViewModel viewModel;
     private Path first;
@@ -180,21 +181,21 @@ class MainViewModelTest {
         assertNull(this.viewModel.selectedProperty().get());
     }
 
-    private void open(final Path... files) {
-        this.viewModel.open(List.of(files), this.failures::addAll);
-        runBackground();
+    @Test
+    void changedImagesAreMarked() {
+        final var image = openImage();
+        assertEquals("first edited.png", image.getSuggestedFileName());
+        assertEquals(List.of(), this.viewModel.getModifiedImages());
+        this.viewModel.getChain().add(INVERT);
+        assertEquals("first.png *", image.titleText().getValue());
+        assertEquals(List.of(image), this.viewModel.getModifiedImages());
     }
 
     @Test
     void savedImagesAreUnchangedAgain() throws IOException {
-        open(this.first);
-        final var image = this.viewModel.selectedProperty().get();
-        assertEquals("first edited.png", image.getSuggestedFileName());
-        assertEquals(List.of(), this.viewModel.getModifiedImages());
+        final var image = openImage();
         final var title = image.titleText();
         this.viewModel.getChain().add(INVERT);
-        assertEquals("first.png *", title.getValue());
-        assertEquals(List.of(image), this.viewModel.getModifiedImages());
 
         final var target = new SaveTarget(this.folder.resolve("result.bmp"), ImageFormat.BMP, 1);
         final var loading = this.viewModel.loadingText();
@@ -271,58 +272,67 @@ class MainViewModelTest {
 
     @Test
     void anImageIsBeingSavedUntilItChanges() {
-        open(this.first);
+        final var image = openImage();
         final var chain = this.viewModel.getChain();
-        final var image = this.viewModel.selectedProperty().get();
-        final var closed = new ArrayList<String>();
         chain.add(INVERT);
         assertFalse(this.viewModel.isBeingSaved(image));
-        this.viewModel.save(image, new SaveTarget(this.folder.resolve("a.png"), ImageFormat.PNG, 1), this.saved::add);
+        this.viewModel.save(image, pngTarget(), this.saved::add);
         assertTrue(this.viewModel.isBeingSaved(image));
         assertEquals(List.of(), this.viewModel.getModifiedImages());
         chain.add(INVERT);
         assertFalse(this.viewModel.isBeingSaved(image));
         assertEquals(List.of(image), this.viewModel.getModifiedImages());
-        this.viewModel.undo();
-        this.viewModel.afterSaving(image, () -> closed.add("closed"));
-        assertEquals(List.of(), closed);
-        runBackground();
-        assertEquals(List.of("closed"), closed);
-        assertFalse(this.viewModel.isBeingSaved(image));
+    }
 
+    @Test
+    void anImageIsClosedAfterItWasSaved() {
+        final var image = openImage();
+        final var chain = this.viewModel.getChain();
         chain.add(INVERT);
-        this.viewModel.save(image,
-                new SaveTarget(this.folder.resolve("missing").resolve("a.png"), ImageFormat.PNG, 1), this.saved::add);
-        this.viewModel.afterSaving(image, () -> closed.add("not after a failure"));
+        this.viewModel.save(image, pngTarget(), this.saved::add);
+        // undoing a change leads back to the state that is being saved
+        chain.add(INVERT);
+        this.viewModel.undo();
+        this.viewModel.afterSaving(image, () -> this.closed.add("closed"));
+        assertEquals(List.of(), this.closed);
         runBackground();
-        assertEquals(List.of("closed"), closed);
+        assertEquals(List.of("closed"), this.closed);
+        assertFalse(this.viewModel.isBeingSaved(image));
+    }
+
+    @Test
+    void aFailedSaveKeepsTheImageOpen() {
+        final var image = openImage();
+        this.viewModel.getChain().add(INVERT);
+        this.viewModel.save(image, impossibleTarget(), this.saved::add);
+        this.viewModel.afterSaving(image, () -> this.closed.add("not after a failure"));
+        runBackground();
+        assertEquals(List.of(), this.closed);
         assertEquals(List.of(image), this.viewModel.getModifiedImages());
-        assertTrue(this.saved.getLast().orElseThrow().endsWith("a.png: cannot be written (file or folder not found)"),
-                this.saved.getLast().orElseThrow());
+        final var failure = this.saved.getLast().orElseThrow();
+        assertTrue(failure.endsWith("a.png: cannot be written (file or folder not found)"), failure);
     }
 
     @Test
     void aFailedSaveKeepsTheWindowOpen() {
-        open(this.first);
+        final var image = openImage();
         this.viewModel.getChain().add(INVERT);
-        final var image = this.viewModel.selectedProperty().get();
-        final var closed = new ArrayList<String>();
-        this.viewModel.save(image,
-                new SaveTarget(this.folder.resolve("missing").resolve("a.png"), ImageFormat.PNG, 1), this.saved::add);
-        this.viewModel.afterSaving(() -> closed.add("closed"));
+        this.viewModel.save(image, impossibleTarget(), this.saved::add);
+        this.viewModel.afterSaving(() -> this.closed.add("closed"));
         runBackground();
         assertTrue(this.saved.getFirst().isPresent());
         assertTrue(image.modifiedProperty().get());
         assertEquals(Optional.empty(), image.getSaveTarget());
-        assertEquals(List.of(), closed);
+        assertEquals(List.of(), this.closed);
 
-        this.viewModel.save(image, new SaveTarget(this.folder.resolve("a.png"), ImageFormat.PNG, 1), this.saved::add);
-        this.viewModel.afterSaving(() -> closed.add("closed"));
-        assertEquals(List.of(), closed);
+        // the next attempt succeeds
+        this.viewModel.save(image, pngTarget(), this.saved::add);
+        this.viewModel.afterSaving(() -> this.closed.add("closed"));
+        assertEquals(List.of(), this.closed);
         runBackground();
-        assertEquals(List.of("closed"), closed);
-        this.viewModel.afterSaving(() -> closed.add("again"));
-        assertEquals(List.of("closed", "again"), closed);
+        assertEquals(List.of("closed"), this.closed);
+        this.viewModel.afterSaving(() -> this.closed.add("again"));
+        assertEquals(List.of("closed", "again"), this.closed);
     }
 
     @Test
@@ -362,5 +372,24 @@ class MainViewModelTest {
 
     private String selectedName() {
         return this.viewModel.selectedProperty().get().getName();
+    }
+
+    private ImageViewModel openImage() {
+        open(this.first);
+        return this.viewModel.selectedProperty().get();
+    }
+
+    private SaveTarget pngTarget() {
+        return new SaveTarget(this.folder.resolve("a.png"), ImageFormat.PNG, 1);
+    }
+
+    /// A target in a folder that does not exist.
+    private SaveTarget impossibleTarget() {
+        return new SaveTarget(this.folder.resolve("missing").resolve("a.png"), ImageFormat.PNG, 1);
+    }
+
+    private void open(final Path... files) {
+        this.viewModel.open(List.of(files), this.failures::addAll);
+        runBackground();
     }
 }

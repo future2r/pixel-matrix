@@ -82,12 +82,32 @@ public final class MainViewModel {
     /// A running save of an image.
     private static final class ImageSave {
 
+        private final ImageViewModel image;
         private final Chain chain;
+        private final SaveTarget target;
+        private final Consumer<Optional<String>> onResult;
         /// What waits for its end.
         private Runnable waiting = () -> { };
 
-        ImageSave(final Chain chain) {
-            this.chain = chain;
+        ImageSave(final ImageViewModel image, final SaveTarget target, final Consumer<Optional<String>> onResult) {
+            this.image = image;
+            this.chain = image.getChain().chain();
+            this.target = target;
+            this.onResult = onResult;
+        }
+    }
+
+    /// What is needed to deliver the result of an image in the background, even if the image changes in the meantime.
+    ///
+    /// @param original    the image without steps
+    /// @param chain       the chain of the result
+    /// @param calculation the last calculation, which may be behind the chain, or `null`
+    /// @param type        the engine to use
+    private record ResultRequest(PixelImage original, Chain chain, Calculation calculation, EngineType type) {
+
+        PixelImage result() {
+            final var isCalculated = this.calculation != null && this.calculation.chain().equals(this.chain);
+            return isCalculated ? this.calculation.output() : this.type.create().apply(this.chain, this.original);
         }
     }
 
@@ -267,33 +287,32 @@ public final class MainViewModel {
     /// @param onResult receives the message of a failure, or empty if the image has been saved
     public void save(final ImageViewModel image, final SaveTarget target,
             final Consumer<Optional<String>> onResult) {
-        final var saved = image.getChain().chain();
-        final var calculation = image.calculationProperty().get();
-        final var type = engineTypeProperty().get();
-        final var save = new ImageSave(saved);
+        final var request = createRequest(image);
+        final var save = new ImageSave(image, target, onResult);
         this.imageSaves.put(image, save);
         this.saves.start();
         this.threads.files().execute(() -> {
-            final var failure = write(image.getOriginal(), saved, calculation, type, target);
-            this.threads.userInterface().execute(() -> this.saves.finish(failure.isEmpty(), () -> {
-                this.imageSaves.remove(image, save);
-                if (failure.isEmpty()) {
-                    image.markSaved(target, saved);
-                    remember(target.file());
-                }
-                onResult.accept(failure);
-                if (failure.isEmpty()) {
-                    save.waiting.run();
-                }
-            }));
+            final var failure = write(request, target);
+            this.threads.userInterface().execute(
+                    () -> this.saves.finish(failure.isEmpty(), () -> finish(save, failure)));
         });
     }
 
-    private static Optional<String> write(final PixelImage original, final Chain chain,
-            final Calculation calculation, final EngineType type, final SaveTarget target) {
+    private void finish(final ImageSave save, final Optional<String> failure) {
+        this.imageSaves.remove(save.image, save);
+        if (failure.isEmpty()) {
+            save.image.markSaved(save.target, save.chain);
+            remember(save.target.file());
+        }
+        save.onResult.accept(failure);
+        if (failure.isEmpty()) {
+            save.waiting.run();
+        }
+    }
+
+    private static Optional<String> write(final ResultRequest request, final SaveTarget target) {
         try {
-            final var result = result(original, chain, calculation, type);
-            ImageFiles.write(result, target.file(), target.format(), target.quality());
+            ImageFiles.write(request.result(), target.file(), target.format(), target.quality());
             return Optional.empty();
         } catch (AccessDeniedException _) {
             return Optional.of(Messages.format("save.failed.denied", target.file()));
@@ -304,11 +323,9 @@ public final class MainViewModel {
         }
     }
 
-    /// {@return the result of a chain; the last calculation may be behind it}
-    private static PixelImage result(final PixelImage original, final Chain chain, final Calculation calculation,
-            final EngineType type) {
-        return calculation != null && calculation.chain().equals(chain) ? calculation.output()
-                : type.create().apply(chain, original);
+    private ResultRequest createRequest(final ImageViewModel image) {
+        return new ResultRequest(image.getOriginal(), image.getChain().chain(), image.calculationProperty().get(),
+                engineTypeProperty().get());
     }
 
     /// Delivers the result of the image in the front with its current chain, after a running calculation.
@@ -316,21 +333,18 @@ public final class MainViewModel {
     /// @param onResult receives the result, or empty if there is not enough memory; not called without an image
     public void requestResult(final Consumer<Optional<PixelImage>> onResult) {
         withSelected(image -> {
-            final var current = image.getChain().chain();
-            final var calculation = image.calculationProperty().get();
-            final var type = engineTypeProperty().get();
+            final var request = createRequest(image);
             // also a finished result takes this way, so that several requests are answered in their order
             this.threads.calculation().execute(() -> {
-                final var result = tryResult(image.getOriginal(), current, calculation, type);
+                final var result = tryResult(request);
                 this.threads.userInterface().execute(() -> onResult.accept(result));
             });
         });
     }
 
-    private static Optional<PixelImage> tryResult(final PixelImage original, final Chain chain,
-            final Calculation calculation, final EngineType type) {
+    private static Optional<PixelImage> tryResult(final ResultRequest request) {
         try {
-            return Optional.of(result(original, chain, calculation, type));
+            return Optional.of(request.result());
         } catch (OutOfMemoryError _) {
             return Optional.empty();
         }
@@ -460,8 +474,12 @@ public final class MainViewModel {
 
     /// {@return the color of the pixel under the pointer as text, empty without a pixel}
     public ObservableValue<String> colorText() {
-        return this.selected.flatMap(image -> shown(image).flatMap(pixels -> image.pointerProperty()
-                .map(pixel -> formatColor(pixels.argb(pixel.x(), pixel.y()))))).orElse("");
+        return this.selected.flatMap(this::pointerColorText).orElse("");
+    }
+
+    private ObservableValue<String> pointerColorText(final ImageViewModel image) {
+        return shown(image).flatMap(pixels -> image.pointerProperty()
+                .map(pixel -> formatColor(pixels.argb(pixel.x(), pixel.y()))));
     }
 
     private static String formatColor(final int argb) {
@@ -559,9 +577,13 @@ public final class MainViewModel {
 
     /// {@return the time of the last calculation for the image in the front as text, empty without a calculation}
     public ObservableValue<String> timeText() {
-        return this.selected.flatMap(image -> image.outOfMemoryProperty().flatMap(failed -> failed
+        return this.selected.flatMap(MainViewModel::calculationText).orElse("");
+    }
+
+    private static ObservableValue<String> calculationText(final ImageViewModel image) {
+        return image.outOfMemoryProperty().flatMap(failed -> failed
                 ? new SimpleObjectProperty<>(Messages.format("status.outOfMemory"))
-                : image.calculationProperty().map(MainViewModel::formatTime))).orElse("");
+                : image.calculationProperty().map(MainViewModel::formatTime));
     }
 
     private static String formatTime(final Calculation calculation) {

@@ -127,13 +127,18 @@ class LaboratoryTest {
         this.chain.addConvolution();
         assertTrue(input(4).validProperty().get());
         assertEquals("1", text(4));
+    }
 
+    @Test
+    void zeroIsNoValidDivisor() {
+        this.chain.addConvolution();
         this.step.automaticDivisorProperty().set(false);
-        this.step.getDivisor().textProperty().set("0");
-        assertFalse(this.step.getDivisor().validProperty().get());
+        final var divisor = this.step.getDivisor();
+        divisor.textProperty().set("0");
+        assertFalse(divisor.validProperty().get());
         assertEquals(1, convolution().divisor().fixed().orElseThrow());
-        this.step.getDivisor().textProperty().set("3");
-        assertTrue(this.step.getDivisor().validProperty().get());
+        divisor.textProperty().set("3");
+        assertTrue(divisor.validProperty().get());
         assertEquals(3, convolution().divisor().fixed().orElseThrow());
     }
 
@@ -304,17 +309,17 @@ class LaboratoryTest {
 
     @Test
     void theLensExplainsAConvolution() {
-        assertEquals("Add a step to see how it calculates a pixel", this.lens.contentProperty().get().title());
+        assertEquals("Add a step to see how it calculates a pixel", lensContent().title());
         this.chain.addConvolution();
         enter(4, "0,5");
         this.step.automaticDivisorProperty().set(false);
         this.step.getDivisor().textProperty().set("2");
         this.step.getOffset().textProperty().set("-3");
         calculate();
-        assertEquals("Point at the image; a click pins the pixel", this.lens.contentProperty().get().title());
+        assertEquals("Point at the image; a click pins the pixel", lensContent().title());
 
         this.image.movePointer(10.5, 5.5);
-        final var content = this.lens.contentProperty().get();
+        final var content = lensContent();
         assertEquals("x 10, y 5", content.title());
         assertEquals(3, content.columns());
         // red is 255 * 10 / 20
@@ -325,7 +330,7 @@ class LaboratoryTest {
         this.step.strengthProperty().set(0.5);
         calculate();
         assertEquals("→ 50% mixed with 127 → 78",
-                this.lens.contentProperty().get().lines().getLast().replace(" ", "").replace("50 %", "50%"));
+                lensContent().lines().getLast().replace(" ", "").replace("50 %", "50%"));
     }
 
     @Test
@@ -336,7 +341,7 @@ class LaboratoryTest {
         for (final var channel : LensViewModel.Channel.values()) {
             this.lens.channelProperty().set(channel);
             final var value = this.image.getOriginal().argb(4, 2) >> 16 - 8 * channel.ordinal() & 0xFF;
-            assertEquals(Integer.toString(value), this.lens.contentProperty().get().cells().get(4).value());
+            assertEquals(Integer.toString(value), lensContent().cells().get(4).value());
         }
     }
 
@@ -345,15 +350,14 @@ class LaboratoryTest {
         this.chain.addGradient();
         calculate();
         this.image.movePointer(10.5, 5.5);
-        assertEquals("-1 | -1", this.lens.contentProperty().get().cells().getFirst().weight());
-        assertEquals(3, this.lens.contentProperty().get().lines().size());
+        assertEquals("-1 | -1", lensContent().cells().getFirst().weight());
+        assertEquals(3, lensContent().lines().size());
         this.chain.remove();
         invert();
-        assertEquals("R: -1 × 127 + 0 × 127 + 0 × 127 + 255 = 128",
-                this.lens.contentProperty().get().lines().getFirst());
+        assertEquals("R: -1 × 127 + 0 × 127 + 0 × 127 + 255 = 128", lensContent().lines().getFirst());
         this.chain.setEnabled(0, false);
         calculate();
-        assertEquals("This step is switched off", this.lens.contentProperty().get().lines().getLast());
+        assertEquals("This step is switched off", lensContent().lines().getLast());
     }
 
     @Test
@@ -372,6 +376,45 @@ class LaboratoryTest {
         this.image.movePointer(1, 1);
         this.viewModel.releasePin();
         assertEquals(new Pixel(1, 1), this.image.lensPixelProperty().get());
+    }
+
+    @Test
+    void invalidInputDoesNotMoveToAnotherStep() {
+        this.chain.addConvolution();
+        this.chain.addConvolution();
+        this.chain.select(0);
+        final var field = input(0);
+        field.textProperty().set("x");
+        assertFalse(field.validProperty().get());
+        enter(1, "2");
+        assertEquals("x", field.textProperty().get());
+
+        this.chain.remove();
+        assertEquals("0", text(0));
+        assertTrue(input(0).validProperty().get());
+    }
+
+    @Test
+    void theLensShowsSumsThatAreTooLarge() {
+        this.chain.addGradient();
+        this.image.movePointer(5, 5);
+        enter(4, "1" + "0".repeat(30));
+        calculate();
+        final var lines = lensContent().lines();
+        assertTrue(lines.get(1).endsWith("= ∞"), lines::toString);
+    }
+
+    @Test
+    void thePointerFollowsTheZoom() {
+        this.image.movePointer(15, 5);
+        assertEquals(new Pixel(15, 5), this.image.pointerProperty().get());
+        this.image.zoomTo(5);
+        assertEquals(new Pixel(11, 5), this.image.pointerProperty().get());
+        this.image.togglePin();
+        assertEquals(new Pixel(11, 5), this.image.pinnedProperty().get());
+        this.image.removePointer();
+        this.image.zoomTo(1);
+        assertNull(this.image.pointerProperty().get());
     }
 
     private void invert() {
@@ -407,46 +450,11 @@ class LaboratoryTest {
         return (Convolution) selectedStep();
     }
 
+    private LensViewModel.Content lensContent() {
+        return this.lens.contentProperty().get();
+    }
+
     private List<String> names() {
         return this.chain.getRows().stream().map(row -> row.text().getValue()).toList();
-    }
-
-    @Test
-    void invalidInputDoesNotMoveToAnotherStep() {
-        this.chain.addConvolution();
-        this.chain.addConvolution();
-        this.chain.select(0);
-        final var field = this.step.fieldsProperty().get().inputs().getFirst();
-        field.textProperty().set("x");
-        assertFalse(field.validProperty().get());
-        this.step.fieldsProperty().get().inputs().get(1).textProperty().set("2");
-        assertEquals("x", field.textProperty().get());
-
-        this.chain.remove();
-        assertEquals("0", this.step.fieldsProperty().get().inputs().getFirst().textProperty().get());
-        assertTrue(this.step.fieldsProperty().get().inputs().getFirst().validProperty().get());
-    }
-
-    @Test
-    void theLensShowsSumsThatAreTooLarge() {
-        this.chain.addGradient();
-        this.image.movePointer(5, 5);
-        this.step.fieldsProperty().get().inputs().get(4).textProperty().set("1" + "0".repeat(30));
-        calculate();
-        assertTrue(this.lens.contentProperty().get().lines().get(1).endsWith("= ∞"),
-                this.lens.contentProperty().get().lines()::toString);
-    }
-
-    @Test
-    void thePointerFollowsTheZoom() {
-        this.image.movePointer(15, 5);
-        assertEquals(new Pixel(15, 5), this.image.pointerProperty().get());
-        this.image.zoomTo(5);
-        assertEquals(new Pixel(11, 5), this.image.pointerProperty().get());
-        this.image.togglePin();
-        assertEquals(new Pixel(11, 5), this.image.pinnedProperty().get());
-        this.image.removePointer();
-        this.image.zoomTo(1);
-        assertNull(this.image.pointerProperty().get());
     }
 }

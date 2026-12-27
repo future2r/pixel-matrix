@@ -19,11 +19,7 @@ import javafx.beans.property.StringProperty;
 import javafx.beans.value.ObservableValue;
 
 import name.ulbricht.pixelmatrix.Messages;
-import name.ulbricht.pixelmatrix.engine.EngineType;
-import name.ulbricht.pixelmatrix.engine.ImageRenderer;
-import name.ulbricht.pixelmatrix.engine.ImageSection;
 import name.ulbricht.pixelmatrix.engine.PixelImage;
-import name.ulbricht.pixelmatrix.image.SampleImage;
 import name.ulbricht.pixelmatrix.matrix.Chain;
 import name.ulbricht.pixelmatrix.preset.BuiltInPresets;
 import name.ulbricht.pixelmatrix.preset.Preset;
@@ -34,15 +30,12 @@ import name.ulbricht.pixelmatrix.preset.PresetLibrary.DamagedFile;
 /// The view model of the library of presets.
 final class LibraryViewModel {
 
-    /// The largest size of a thumbnail in pixels; `PresetCell.fxml` shows it at half the size, so that it is sharp on
-    /// scaled screens, too.
-    static final int THUMBNAIL_SIZE = 128;
-
     private final ObservableValue<ImageViewModel> image;
     private final ChainViewModel chain;
     private final PresetLibrary library;
     private final Threads threads;
     private final RunningSaves saves;
+    private final Thumbnails thumbnails;
     private final List<Entry> builtIn = BuiltInPresets.all().stream().map(Entry::new).toList();
     private final StringProperty search = new SimpleStringProperty(this, "search", "");
     private final ReadOnlyObjectWrapper<List<Section>> sections =
@@ -52,11 +45,6 @@ final class LibraryViewModel {
     private List<DamagedFile> damaged = List.of();
     /// The preset that is being dragged, or `null`.
     private Preset dragged;
-    /// The image of the newest thumbnails, also read by the thread that calculates them.
-    private volatile Object thumbnailSource;
-    /// The source of the small image, which is only used by that thread.
-    private Object reducedSource;
-    private PixelImage reduced;
 
     /// A heading with its presets or notes.
     record Section(String text, List<Item> items) implements Item {
@@ -96,6 +84,10 @@ final class LibraryViewModel {
         ReadOnlyObjectProperty<PixelImage> thumbnailProperty() {
             return this.thumbnail.getReadOnlyProperty();
         }
+
+        void setThumbnail(final PixelImage newThumbnail) {
+            this.thumbnail.set(newThumbnail);
+        }
     }
 
     /// Creates a view model and reads the presets of the user in the background.
@@ -112,6 +104,7 @@ final class LibraryViewModel {
         this.library = library;
         this.threads = threads;
         this.saves = saves;
+        this.thumbnails = new Thumbnails(threads);
         this.search.subscribe(_ -> filter());
         image.subscribe(_ -> refreshThumbnails());
         this.threads.library().execute(() -> load(_ -> { }));
@@ -147,64 +140,22 @@ final class LibraryViewModel {
             }
         }
         if (!this.damaged.isEmpty()) {
-            shown.add(new Section(Messages.format("library.damaged"), this.damaged.stream()
-                    .<Item>map(file -> new Note(
-                            Messages.format("library.failed", file.file().getFileName(), file.reason())))
-                    .toList()));
+            final var notes = this.damaged.stream().map(LibraryViewModel::describe).toList();
+            shown.add(new Section(Messages.format("library.damaged"), notes));
         }
         this.sections.set(List.copyOf(shown));
     }
 
+    private static Item describe(final DamagedFile file) {
+        return new Note(Messages.format("library.failed", file.file().getFileName(), file.reason()));
+    }
+
     private void refreshThumbnails() {
         final var current = this.image.getValue();
-        final var source = current == null ? SampleImage.LANDSCAPE : current.getOriginal();
-        if (source != this.thumbnailSource) {
-            this.thumbnailSource = source;
-            this.threads.library().execute(() -> {
-                // a newer image makes this work useless
-                if (source == this.thumbnailSource) {
-                    this.reduced = reduce(source instanceof final PixelImage pixels ? pixels
-                            : SampleImage.LANDSCAPE.create());
-                    this.reducedSource = source;
-                    calculate(this.builtIn);
-                }
-            });
-            calculateOwn();
+        if (this.thumbnails.changeImage(current == null ? null : current.getOriginal())) {
+            this.thumbnails.calculate(this.builtIn);
+            this.thumbnails.calculate(this.own);
         }
-    }
-
-    private void calculateOwn() {
-        final var entries = this.own;
-        this.threads.library().execute(() -> calculate(entries));
-    }
-
-    private void calculate(final List<Entry> entries) {
-        final var source = this.thumbnailSource;
-        if (this.reducedSource != source) {
-            // another calculation follows for the newer image
-            return;
-        }
-        final var engine = EngineType.JAVA.create();
-        final var thumbnails = entries.stream()
-                .map(entry -> onChecker(engine.apply(entry.preset().chain(), this.reduced))).toList();
-        this.threads.userInterface().execute(() -> {
-            if (source == this.thumbnailSource) {
-                for (var i = 0; i < thumbnails.size(); i++) {
-                    entries.get(i).thumbnail.set(thumbnails.get(i));
-                }
-            }
-        });
-    }
-
-    private static PixelImage reduce(final PixelImage image) {
-        final var zoom = Math.min(1, (double) THUMBNAIL_SIZE / Math.max(image.width(), image.height()));
-        return zoom == 1 ? image : ImageRenderer.shrink(image, zoom, Math.max(1, (int) (zoom * image.width())),
-                Math.max(1, (int) (zoom * image.height())));
-    }
-
-    private static PixelImage onChecker(final PixelImage image) {
-        return PixelImage.create(image.width(), image.height(), pixels -> ImageRenderer.render(image,
-                new ImageSection(0, 0, 1, image.width(), image.height()), false, pixels));
     }
 
     /// Adds a preset to the chain of the image in the front, below the selected step.
@@ -328,6 +279,6 @@ final class LibraryViewModel {
         this.own = content.presets().stream().map(Entry::new).toList();
         this.damaged = content.damaged();
         filter();
-        calculateOwn();
+        this.thumbnails.calculate(this.own);
     }
 }

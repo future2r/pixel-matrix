@@ -70,8 +70,11 @@ public final class NumberText {
     /// @param value    the number
     /// @param decimals the largest number of digits after the separator
     public String formatRounded(final double value, final int decimals) {
-        if (!Double.isFinite(value)) {
-            return Double.isNaN(value) ? "?" : value < 0 ? "-∞" : "∞";
+        if (Double.isNaN(value)) {
+            return "?";
+        }
+        if (Double.isInfinite(value)) {
+            return value < 0 ? "-∞" : "∞";
         }
         return toText(BigDecimal.valueOf(value).setScale(decimals, RoundingMode.HALF_UP));
     }

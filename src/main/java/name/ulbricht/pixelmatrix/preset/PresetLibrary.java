@@ -74,23 +74,29 @@ public final class PresetLibrary {
     public Content load() throws IOException {
         final var presets = new ArrayList<Preset>();
         final var damaged = new ArrayList<DamagedFile>();
-        if (Files.isDirectory(this.folder)) {
-            try (var files = Files.newDirectoryStream(this.folder, "*" + EXTENSION)) {
-                for (final var file : files) {
-                    try {
-                        final var content = read(file);
-                        presets.add(new Preset(content.name(), Group.OWN, content.chain(), Optional.of(file)));
-                    } catch (final IOException e) {
-                        damaged.add(new DamagedFile(file, Messages.describe(e)));
-                    }
-                }
-            } catch (final DirectoryIteratorException e) {
-                throw e.getCause();
+        for (final var file : files()) {
+            try {
+                final var content = read(file);
+                presets.add(new Preset(content.name(), Group.OWN, content.chain(), Optional.of(file)));
+            } catch (final IOException e) {
+                damaged.add(new DamagedFile(file, Messages.describe(e)));
             }
         }
         presets.sort(Comparator.comparing(Preset::name, String.CASE_INSENSITIVE_ORDER));
         damaged.sort(Comparator.comparing(DamagedFile::file));
         return new Content(List.copyOf(presets), List.copyOf(damaged));
+    }
+
+    private List<Path> files() throws IOException {
+        final var files = new ArrayList<Path>();
+        if (Files.isDirectory(this.folder)) {
+            try (var stream = Files.newDirectoryStream(this.folder, "*" + EXTENSION)) {
+                stream.forEach(files::add);
+            } catch (final DirectoryIteratorException e) {
+                throw e.getCause();
+            }
+        }
+        return files;
     }
 
     private static PresetJson.Content read(final Path file) throws IOException {

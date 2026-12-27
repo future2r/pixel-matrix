@@ -28,24 +28,23 @@ public record Calculation(PixelImage source, Chain chain, int selected, EngineTy
             final EngineType type, final Calculation previous) {
         final var start = System.nanoTime();
         final var engine = type.create();
-        final var reusable = previous != null && previous.source == source && previous.type == type
-                && selected >= previous.selected && previous.startsLike(chain);
-        final var first = reusable ? previous.selected : 0;
-        final var sameChain = previous != null && previous.source == source && previous.type == type
-                && previous.chain.equals(chain);
+        final var comparable = previous != null && previous.source == source && previous.type == type;
+        final var onlySelectionChanged = comparable && previous.chain.equals(chain);
+        final var startsWithPreviousInput = comparable && selected >= previous.selected
+                && previous.startsLike(chain);
 
-        var image = reusable ? previous.input : source;
+        var image = startsWithPreviousInput ? previous.input : source;
         var input = image;
-        for (var i = first; i < chain.steps().size(); i++) {
+        for (var i = startsWithPreviousInput ? previous.selected : 0; i < chain.steps().size(); i++) {
             if (i == selected) {
                 input = image;
-                if (sameChain) {
-                    // only another step was selected
+                if (onlySelectionChanged) {
                     return new Calculation(source, chain, selected, type, input, previous.output, previous.time);
                 }
             }
-            if (chain.steps().get(i).enabled()) {
-                image = engine.apply(chain.steps().get(i), image);
+            final var step = chain.steps().get(i);
+            if (step.enabled()) {
+                image = engine.apply(step, image);
             }
         }
         return new Calculation(source, chain, selected, type, input, image,

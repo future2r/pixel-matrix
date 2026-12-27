@@ -30,6 +30,34 @@ public record Convolution(Matrix matrix, Divisor divisor, double offset, EdgeMod
         this(matrix, Divisor.AUTOMATIC, 0, EdgeMode.REPEAT, 1, true);
     }
 
+    /// {@return a copy of this step with another matrix}
+    ///
+    /// @param newMatrix the weights of the neighbors
+    public Convolution withMatrix(final Matrix newMatrix) {
+        return new Convolution(newMatrix, this.divisor, this.offset, this.edge, this.strength, this.enabled);
+    }
+
+    /// {@return a copy of this step with another divisor}
+    ///
+    /// @param newDivisor the divisor of the sum
+    public Convolution withDivisor(final Divisor newDivisor) {
+        return new Convolution(this.matrix, newDivisor, this.offset, this.edge, this.strength, this.enabled);
+    }
+
+    /// {@return a copy of this step with another offset}
+    ///
+    /// @param newOffset the number added in the end, on the scale 0 to 255
+    public Convolution withOffset(final double newOffset) {
+        return new Convolution(this.matrix, this.divisor, newOffset, this.edge, this.strength, this.enabled);
+    }
+
+    /// {@return a copy of this step with other edges}
+    ///
+    /// @param newEdge what the matrix finds outside of the image
+    public Convolution withEdge(final EdgeMode newEdge) {
+        return new Convolution(this.matrix, this.divisor, this.offset, newEdge, this.strength, this.enabled);
+    }
+
     @Override
     public Convolution withStrength(final double newStrength) {
         return new Convolution(this.matrix, this.divisor, this.offset, this.edge,

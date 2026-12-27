@@ -3,6 +3,7 @@ package name.ulbricht.pixelmatrix.view;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
@@ -15,6 +16,7 @@ import javafx.beans.value.ObservableValue;
 import name.ulbricht.pixelmatrix.Messages;
 import name.ulbricht.pixelmatrix.engine.Calculation;
 import name.ulbricht.pixelmatrix.engine.PixelTrace;
+import name.ulbricht.pixelmatrix.engine.PixelTrace.Sample;
 import name.ulbricht.pixelmatrix.matrix.ColorTransform;
 import name.ulbricht.pixelmatrix.matrix.Convolution;
 import name.ulbricht.pixelmatrix.matrix.Gradient;
@@ -90,19 +92,19 @@ final class LensViewModel {
         final var traces = IntStream.range(0, 3)
                 .mapToObj(i -> PixelTrace.of(step, calculation.input(), pixel.x(), pixel.y(), i)).toList();
         final var trace = traces.get(this.channel.get().ordinal());
-        final var cells = new ArrayList<Cell>();
+        final var cells = switch (step) {
+            case Convolution _ -> cells(trace, sample -> weight(sample.weight()));
+            case Gradient _ -> cells(trace, sample -> weight(sample.weight()) + " | " + weight(sample.secondWeight()));
+            case ColorTransform _ -> List.<Cell>of();
+        };
         final var lines = new ArrayList<String>();
         switch (step) {
             case Convolution _ -> {
-                trace.samples().forEach(sample -> cells.add(new Cell(sample.argb(),
-                        Integer.toString(sample.value()), weight(sample.weight()))));
                 lines.add(Messages.format("lens.convolution", rounded(trace.sum()), rounded(trace.divisor()),
                         signed(trace.offset()), rounded(trace.value())));
                 lines.add(finish(step, trace));
             }
             case Gradient _ -> {
-                trace.samples().forEach(sample -> cells.add(new Cell(sample.argb(), Integer.toString(sample.value()),
-                        weight(sample.weight()) + " | " + weight(sample.secondWeight()))));
                 lines.add(Messages.format("lens.sums", rounded(trace.sum()), rounded(trace.secondSum())));
                 lines.add(Messages.format("lens.gradient", rounded(trace.divisor()), rounded(trace.value())));
                 lines.add(finish(step, trace));
@@ -118,7 +120,13 @@ final class LensViewModel {
             lines.add(Messages.format("lens.disabled"));
         }
         return new Content(Messages.format("status.position", pixel.x(), pixel.y()),
-                (int) Math.sqrt(cells.size()), List.copyOf(cells), List.copyOf(lines));
+                (int) Math.sqrt(cells.size()), cells, List.copyOf(lines));
+    }
+
+    private static List<Cell> cells(final PixelTrace trace, final Function<Sample, String> weightText) {
+        return trace.samples().stream()
+                .map(sample -> new Cell(sample.argb(), Integer.toString(sample.value()), weightText.apply(sample)))
+                .toList();
     }
 
     private String explainColor(final Channel target, final PixelTrace trace) {

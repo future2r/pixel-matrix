@@ -79,16 +79,7 @@ final class LibraryController {
         this.viewModel.sectionsProperty().subscribe(this::showSections);
         this.presetTree.getSelectionModel().selectedItemProperty().subscribe(item -> this.viewModel.selectedProperty()
                 .set(item != null && item.getValue() instanceof final Entry entry ? entry.preset() : null));
-        // the tree uses the key for editing
-        this.presetTree.addEventFilter(KeyEvent.KEY_PRESSED, event -> {
-            if (event.getCode() == KeyCode.ENTER) {
-                handleAdd();
-                event.consume();
-            } else if (event.getCode() == KeyCode.DELETE) {
-                handleDelete();
-                event.consume();
-            }
-        });
+        this.presetTree.addEventFilter(KeyEvent.KEY_PRESSED, this::handleKeyPressed);
 
         final var selected = this.viewModel.selectedProperty();
         final var nothingOpen = this.main.selectedProperty().isNull();
@@ -99,6 +90,17 @@ final class LibraryController {
         this.exportMenuItem.disableProperty().bind(selected.isNull());
         this.deleteMenuItem.disableProperty()
                 .bind(selected.map(preset -> preset.file().isEmpty()).orElse(true));
+    }
+
+    private void handleKeyPressed(final KeyEvent event) {
+        if (event.getCode() == KeyCode.ENTER) {
+            // the tree uses the key for editing
+            handleAdd();
+            event.consume();
+        } else if (event.getCode() == KeyCode.DELETE) {
+            handleDelete();
+            event.consume();
+        }
     }
 
     private void showSections(final List<Section> sections) {

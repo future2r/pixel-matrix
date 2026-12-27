@@ -87,7 +87,10 @@ final class Dialogs {
         final var answer = prepare(new Alert(AlertType.CONFIRMATION, Messages.format("unsaved.text"), save, discard,
                 ButtonType.CANCEL), Messages.format("unsaved.title"), Messages.format("unsaved.header", name))
                 .showAndWait().orElse(ButtonType.CANCEL);
-        return answer == save ? Unsaved.SAVE : answer == discard ? Unsaved.DISCARD : Unsaved.CANCEL;
+        if (answer == save) {
+            return Unsaved.SAVE;
+        }
+        return answer == discard ? Unsaved.DISCARD : Unsaved.CANCEL;
     }
 
     /// Asks for the name of a preset.
@@ -123,16 +126,21 @@ final class Dialogs {
         if (selected == null) {
             return Optional.empty();
         }
-        final var known = ImageFormat.of(selected.toPath());
-        if (known.isPresent()) {
-            return askOptions(image, selected.toPath(), known.get());
+        final var format = ImageFormat.of(selected.toPath());
+        if (format.isPresent()) {
+            return askOptions(image, selected.toPath(), format.get());
         }
         final var index = Math.max(0, filters.indexOf(chooser.getSelectedExtensionFilter()));
-        final var format = ImageFormat.values()[index];
-        final var file = withExtension(selected.toPath(), format.extensions().getFirst());
+        return askTargetWithExtension(image, selected.toPath(), ImageFormat.values()[index]);
+    }
+
+    /// Adds the extension of a format to the name of the selected file.
+    private Optional<SaveTarget> askTargetWithExtension(final ImageViewModel image, final Path selected,
+            final ImageFormat format) {
+        final var file = withExtension(selected, format.extensions().getFirst());
         // the system has only asked about the name without extension
-        return !file.toFile().exists() || confirmReplace(file.getFileName().toString())
-                ? askOptions(image, file, format) : Optional.empty();
+        final var allowed = !file.toFile().exists() || confirmReplace(file.getFileName().toString());
+        return allowed ? askOptions(image, file, format) : Optional.empty();
     }
 
     /// Asks whether an existing file or preset may be replaced.

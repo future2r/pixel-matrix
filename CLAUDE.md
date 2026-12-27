@@ -75,13 +75,13 @@ Laboratory for image matrices (convolution, gradient, color) with Java 27 and Ja
 - Number input follows the current locale, so the runtime image contains `jdk.localedata` for English and German.
 - Colors for the dark scheme are in the media query at the end of `MainView.css`. The gray around the image is the same
   in both schemes.
-- Look at it without opening a window: `mvnw test -Dtest=MainViewTest -Dshots=<directory>`.
+- Look at it without opening a window: `mvnw test -Dtest=ScreenshotTest -Dshots=<directory>`.
 
 ### Tests and generated files
 
 - Tests run in English on the headless platform of JavaFX (`test.jvm.options`) and need no display; keep it that way.
 - Tests create view models with `TestModels`, which never touches the presets of the user.
 - Never edit generated files by hand. `docs/screenshot.png`, again after visible changes:
-  `mvnw test -Dtest=MainViewTest#writeReadmeScreenshot -Dscreenshot=docs/screenshot.png`. Icons:
+  `mvnw test -Dtest=ScreenshotTest#writeReadmeScreenshot -Dscreenshot=docs/screenshot.png`. Icons:
   `java tools/IconGenerator.java`.
 - A tag `vX.Y.Z` publishes a release; steps: "Releases" in `README.md`.

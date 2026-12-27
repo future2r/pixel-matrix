@@ -5,7 +5,7 @@
 
 <fx:root type="TreeCell" xmlns="http://javafx.com/javafx/27" xmlns:fx="http://javafx.com/fxml/1"
     onMouseClicked="#handleMouseClicked" onDragDetected="#handleDragDetected" onDragDone="#handleDragDone">
-    <!-- only presets show it, at half of LibraryViewModel.THUMBNAIL_SIZE to be sharp on scaled screens -->
+    <!-- only presets show it, at half of Thumbnails.SIZE to be sharp on scaled screens -->
     <fx:define>
         <ImageView fx:id="thumbnail" fitWidth="64" fitHeight="64" preserveRatio="true" />
     </fx:define>

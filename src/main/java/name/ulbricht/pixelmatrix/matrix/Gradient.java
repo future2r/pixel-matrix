@@ -35,6 +35,28 @@ public record Gradient(Matrix horizontal, Matrix vertical, double divisor, EdgeM
         this(horizontal, vertical, 1, EdgeMode.REPEAT, 1, true);
     }
 
+    /// {@return a copy of this step with other matrices}
+    ///
+    /// @param newHorizontal the matrix for x
+    /// @param newVertical   the matrix for y, of the same size
+    public Gradient withMatrices(final Matrix newHorizontal, final Matrix newVertical) {
+        return new Gradient(newHorizontal, newVertical, this.divisor, this.edge, this.strength, this.enabled);
+    }
+
+    /// {@return a copy of this step with another divisor}
+    ///
+    /// @param newDivisor the divisor of both sums, not 0
+    public Gradient withDivisor(final double newDivisor) {
+        return new Gradient(this.horizontal, this.vertical, newDivisor, this.edge, this.strength, this.enabled);
+    }
+
+    /// {@return a copy of this step with other edges}
+    ///
+    /// @param newEdge what the matrices find outside of the image
+    public Gradient withEdge(final EdgeMode newEdge) {
+        return new Gradient(this.horizontal, this.vertical, this.divisor, newEdge, this.strength, this.enabled);
+    }
+
     @Override
     public Gradient withStrength(final double newStrength) {
         return new Gradient(this.horizontal, this.vertical, this.divisor, this.edge,

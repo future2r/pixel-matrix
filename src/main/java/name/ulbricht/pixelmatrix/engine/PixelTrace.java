@@ -2,6 +2,8 @@ package name.ulbricht.pixelmatrix.engine;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.ToDoubleFunction;
+import java.util.stream.IntStream;
 
 import name.ulbricht.pixelmatrix.matrix.ColorTransform;
 import name.ulbricht.pixelmatrix.matrix.Convolution;
@@ -47,76 +49,98 @@ public record PixelTrace(List<Sample> samples, float sum, float secondSum, float
     /// @return the calculation
     public static PixelTrace of(final Step step, final PixelImage source, final int x, final int y,
             final int channel) {
-        final var input = channel(source.argb(x, y), channel);
+        final var target = new Target(source, x, y, channel);
         return switch (step) {
-            case final Convolution convolution -> {
-                final var samples = samples(convolution.matrix(), null, convolution.edge(), source, x, y, channel);
-                final var sum = sum(samples);
-                final var divisor = (float) convolution.divisor().valueFor(convolution.matrix());
-                final var offset = (float) convolution.offset();
-                yield finished(step, samples, sum, 0, divisor, offset, sum / divisor + offset, input);
-            }
-            case final Gradient gradient -> {
-                final var samples = samples(gradient.horizontal(), gradient.vertical(), gradient.edge(), source, x, y,
-                        channel);
-                final var first = sum(samples);
-                final var second = secondSum(samples);
-                final var divisor = (float) gradient.divisor();
-                yield finished(step, samples, first, second, divisor, 0,
-                        (float) Math.sqrt(first * first + second * second) / divisor, input);
-            }
-            case final ColorTransform color -> {
-                final var samples = new ArrayList<Sample>();
-                final var pixel = source.argb(x, y);
-                for (var i = 0; i < 3; i++) {
-                    samples.add(new Sample(pixel, channel(pixel, i), color.matrix().value(channel, i), 0));
-                }
-                final var sum = sum(samples);
-                final var offset = (float) switch (channel) {
-                    case 0 -> color.redOffset();
-                    case 1 -> color.greenOffset();
-                    default -> color.blueOffset();
-                };
-                yield finished(step, samples, sum, 0, 1, offset, sum + offset, input);
-            }
+            case final Convolution convolution -> trace(convolution, target);
+            case final Gradient gradient -> trace(gradient, target);
+            case final ColorTransform color -> trace(color, target);
         };
     }
 
-    private static PixelTrace finished(final Step step, final List<Sample> samples, final float sum,
-            final float secondSum, final float divisor, final float offset, final float value, final int input) {
-        return new PixelTrace(samples, sum, secondSum, divisor, offset, value, input,
-                JavaEngine.finish(value, input, (float) step.strength()));
+    private static PixelTrace trace(final Convolution step, final Target target) {
+        final var matrix = step.matrix();
+        final var samples = samples(matrix, target, step.edge(), (_, _) -> 0);
+        final var sum = sum(samples, Sample::weight);
+        final var divisor = (float) step.divisor().valueFor(matrix);
+        final var offset = (float) step.offset();
+        final var value = sum / divisor + offset;
+        return new PixelTrace(samples, sum, 0, divisor, offset, value, target.input(), target.finish(value, step));
     }
 
-    private static List<Sample> samples(final Matrix matrix, final Matrix second, final EdgeMode edge,
-            final PixelImage source, final int x, final int y, final int channel) {
+    private static PixelTrace trace(final Gradient step, final Target target) {
+        final var samples = samples(step.horizontal(), target, step.edge(), step.vertical()::value);
+        final var x = sum(samples, Sample::weight);
+        final var y = sum(samples, Sample::secondWeight);
+        final var divisor = (float) step.divisor();
+        final var value = (float) Math.sqrt(x * x + y * y) / divisor;
+        return new PixelTrace(samples, x, y, divisor, 0, value, target.input(), target.finish(value, step));
+    }
+
+    private static PixelTrace trace(final ColorTransform step, final Target target) {
+        final var pixel = target.argb();
+        final var samples = IntStream.range(0, 3)
+                .mapToObj(i -> new Sample(pixel, channel(pixel, i), step.matrix().value(target.channel(), i), 0))
+                .toList();
+        final var sum = sum(samples, Sample::weight);
+        final var offset = (float) switch (target.channel()) {
+            case 0 -> step.redOffset();
+            case 1 -> step.greenOffset();
+            default -> step.blueOffset();
+        };
+        final var value = sum + offset;
+        return new PixelTrace(samples, sum, 0, 1, offset, value, target.input(), target.finish(value, step));
+    }
+
+    /// The color channel of the pixel that is calculated.
+    private record Target(PixelImage source, int x, int y, int channel) {
+
+        int argb() {
+            return this.source.argb(this.x, this.y);
+        }
+
+        /// The value of the channel before the step.
+        int input() {
+            return PixelTrace.channel(argb(), this.channel);
+        }
+
+        /// The color of a neighbor; black if there is none.
+        int neighbor(final int deltaX, final int deltaY, final EdgeMode edge) {
+            final var column = edge.resolve(this.x + deltaX, this.source.width());
+            final var row = edge.resolve(this.y + deltaY, this.source.height());
+            return column == EdgeMode.OUTSIDE || row == EdgeMode.OUTSIDE ? 0xFF000000 : this.source.argb(column, row);
+        }
+
+        /// The value of the channel after the step.
+        int finish(final float value, final Step step) {
+            return JavaEngine.finish(value, input(), (float) step.strength());
+        }
+    }
+
+    /// The numbers of a matrix by row and column.
+    @FunctionalInterface
+    private interface Weights {
+
+        double value(int row, int column);
+    }
+
+    private static List<Sample> samples(final Matrix matrix, final Target target, final EdgeMode edge,
+            final Weights secondWeights) {
         final var samples = new ArrayList<Sample>();
         for (var row = 0; row < matrix.size(); row++) {
             for (var column = 0; column < matrix.size(); column++) {
-                final var sourceX = edge.resolve(x + column - matrix.radius(), source.width());
-                final var sourceY = edge.resolve(y + row - matrix.radius(), source.height());
-                final var pixel = sourceX == EdgeMode.OUTSIDE || sourceY == EdgeMode.OUTSIDE
-                        ? 0xFF000000 : source.argb(sourceX, sourceY);
-                samples.add(new Sample(pixel, channel(pixel, channel), matrix.value(row, column),
-                        second == null ? 0 : second.value(row, column)));
+                final var pixel = target.neighbor(column - matrix.radius(), row - matrix.radius(), edge);
+                samples.add(new Sample(pixel, channel(pixel, target.channel()), matrix.value(row, column),
+                        secondWeights.value(row, column)));
             }
         }
         return samples;
     }
 
     // as float and in this order, as the engines do it
-    private static float sum(final List<Sample> samples) {
+    private static float sum(final List<Sample> samples, final ToDoubleFunction<Sample> weight) {
         var sum = 0f;
         for (final var sample : samples) {
-            sum += sample.value() * (float) sample.weight();
-        }
-        return sum;
-    }
-
-    private static float secondSum(final List<Sample> samples) {
-        var sum = 0f;
-        for (final var sample : samples) {
-            sum += sample.value() * (float) sample.secondWeight();
+            sum += sample.value() * (float) weight.applyAsDouble(sample);
         }
         return sum;
     }

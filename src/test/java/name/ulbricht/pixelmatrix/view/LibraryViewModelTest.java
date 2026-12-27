@@ -102,7 +102,7 @@ class LibraryViewModelTest {
 
     @Test
     void aChainIsAddedAsOneChange() {
-        final var pencil = entry("Pencil drawing").preset();
+        final var pencil = TestModels.preset("Pencil drawing");
         this.library.add(pencil);
         this.main.paste(PixelImage.create(10, 10, _ -> { }));
         this.library.add(entry("Sepia").preset());
@@ -121,29 +121,39 @@ class LibraryViewModelTest {
     }
 
     @Test
-    void ownPresets() throws IOException {
+    void theWholeChainOrAStepIsSaved() {
         assertEquals(Chain.EMPTY, this.library.selectedStep());
-        this.main.paste(PixelImage.create(10, 10, _ -> { }));
-        this.library.add(entry("Old photo").preset());
-        this.library.save(" Mine ", this.library.wholeChain(), this.failures::add);
-        this.library.save("Step", this.library.selectedStep(), this.failures::add);
+        saveOwnPresets();
         assertEquals(List.of("Mine", "Step"), names("Own presets"));
         assertTrue(this.library.isUsed("mine "));
         assertNotNull(entry("Mine").thumbnailProperty().get());
-        assertEquals(1, entry("Step").preset().chain().steps().size());
-        assertTrue(entry("Step").preset().chain().steps().getFirst() instanceof ColorTransform);
+        final var steps = entry("Step").preset().chain().steps();
+        assertEquals(1, steps.size());
+        assertTrue(steps.getFirst() instanceof ColorTransform);
+        assertEquals(List.of(), this.failures);
+    }
 
+    @Test
+    void exportedPresetsCanBeImportedAgain() throws IOException {
+        saveOwnPresets();
         final var exported = this.folder.resolve("exported.json");
         this.library.exportFile(entry("Mine").preset(), exported, this.failures::add);
         this.library.delete(entry("Mine").preset(), this.failures::add);
         assertFalse(this.library.isUsed("Mine"));
-        final var damaged = Files.writeString(this.folder.resolve("damaged.json"), "{}");
         assertEquals(List.of(), this.failures);
+
+        // a damaged file does not stop the others
+        final var damaged = Files.writeString(this.folder.resolve("damaged.json"), "{}");
         this.library.importFiles(List.of(damaged, exported), this.failures::add);
         assertEquals(List.of("damaged.json: \"format\" is not a number"), this.failures);
         assertEquals(List.of("Mine", "Step"), names("Own presets"));
+    }
 
-        Files.copy(damaged, this.folder.resolve("presets").resolve("bad.json"));
+    @Test
+    void damagedFilesAreListed() throws IOException {
+        saveOwnPresets();
+        Files.writeString(this.folder.resolve("presets").resolve("bad.json"), "{}");
+        // every change reads the folder again
         this.library.delete(entry("Step").preset(), this.failures::add);
         assertEquals(List.of("bad.json: \"format\" is not a number"), names("Damaged files"));
         assertNotEquals(List.of(), names("Own presets"));
@@ -156,21 +166,6 @@ class LibraryViewModelTest {
         assertEquals(1, this.failures.size());
         assertFalse(this.main.isSaving());
         assertEquals(4, titles().size());
-    }
-
-    private List<String> titles() {
-        return this.library.sectionsProperty().get().stream().map(Section::text).toList();
-    }
-
-    private List<String> names(final String title) {
-        return this.library.sectionsProperty().get().stream().filter(section -> section.text().equals(title))
-                .flatMap(section -> section.items().stream()).map(Item::text).toList();
-    }
-
-    private Entry entry(final String name) {
-        return this.library.sectionsProperty().get().stream().flatMap(section -> section.items().stream())
-                .filter(Entry.class::isInstance).map(Entry.class::cast)
-                .filter(entry -> entry.text().equals(name)).findFirst().orElseThrow();
     }
 
     @Test
@@ -196,5 +191,28 @@ class LibraryViewModelTest {
         }
         assertEquals(1, this.failures.size());
         assertEquals(List.of("closed"), closed);
+    }
+
+    /// Saves the preset "Mine" with a whole chain and "Step" with its last step.
+    private void saveOwnPresets() {
+        this.main.paste(PixelImage.create(10, 10, _ -> { }));
+        this.library.add(entry("Old photo").preset());
+        this.library.save(" Mine ", this.library.wholeChain(), this.failures::add);
+        this.library.save("Step", this.library.selectedStep(), this.failures::add);
+    }
+
+    private List<String> titles() {
+        return this.library.sectionsProperty().get().stream().map(Section::text).toList();
+    }
+
+    private List<String> names(final String title) {
+        return this.library.sectionsProperty().get().stream().filter(section -> section.text().equals(title))
+                .flatMap(section -> section.items().stream()).map(Item::text).toList();
+    }
+
+    private Entry entry(final String name) {
+        return this.library.sectionsProperty().get().stream().flatMap(section -> section.items().stream())
+                .filter(Entry.class::isInstance).map(Entry.class::cast)
+                .filter(entry -> entry.text().equals(name)).findFirst().orElseThrow();
     }
 }

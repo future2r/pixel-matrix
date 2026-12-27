@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import java.util.List;
 import java.util.Random;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -45,14 +46,11 @@ class CalculationTest {
                 new Chain(BLUR, INVERT, SOBEL),
                 new Chain(BLUR, INVERT.withEnabled(false), SOBEL), new Chain(SOBEL, INVERT, BLUR),
                 new Chain(BLUR, INVERT, BLUR));
-        for (final var first : chains) {
-            for (var i = first.steps().isEmpty() ? -1 : 0; i < first.steps().size(); i++) {
-                final var previous = run(first, i, null);
-                for (final var second : chains) {
-                    for (var j = second.steps().isEmpty() ? -1 : 0; j < second.steps().size(); j++) {
-                        check(second, j, previous);
-                    }
-                }
+        final var states = chains.stream().flatMap(CalculationTest::selections).toList();
+        for (final var first : states) {
+            final var previous = run(first.chain(), first.selected(), null);
+            for (final var second : states) {
+                check(second.chain(), second.selected(), previous);
             }
         }
     }
@@ -95,6 +93,12 @@ class CalculationTest {
         }
     }
 
+    /// A chain with each of its steps selected; in an empty chain, no step is selected.
+    private static Stream<Selection> selections(final Chain chain) {
+        final var first = chain.steps().isEmpty() ? -1 : 0;
+        return IntStream.range(first, chain.steps().size()).mapToObj(selected -> new Selection(chain, selected));
+    }
+
     private static void check(final Chain chain, final int selected, final Calculation previous) {
         final var calculation = run(chain, selected, previous);
         assertEquals(ENGINE.apply(chain, SOURCE), calculation.output());
@@ -104,5 +108,8 @@ class CalculationTest {
 
     private static Calculation run(final Chain chain, final int selected, final Calculation previous) {
         return Calculation.run(SOURCE, chain, selected, EngineType.JAVA, previous);
+    }
+
+    private record Selection(Chain chain, int selected) {
     }
 }

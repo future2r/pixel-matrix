@@ -20,6 +20,9 @@ import name.ulbricht.pixelmatrix.view.StepViewModel.Kind;
 /// Binds the editor of a step to the [StepViewModel].
 final class StepController {
 
+    /// The target of a key that does not leave the field.
+    private static final int SAME_FIELD = -1;
+
     private final StepViewModel viewModel;
 
     @FXML
@@ -60,6 +63,11 @@ final class StepController {
 
     @FXML
     private void initialize() {
+        showControlsOfKind();
+        bindControls();
+    }
+
+    private void showControlsOfKind() {
         final var kind = this.viewModel.kindProperty();
         final var convolution = kind.isEqualTo(Kind.CONVOLUTION);
         final var gradient = kind.isEqualTo(Kind.GRADIENT);
@@ -70,7 +78,9 @@ final class StepController {
         showIf(this.automaticBox, convolution);
         showIf(this.offsetRow, convolution);
         showIf(this.edgeRow, convolution.or(gradient));
+    }
 
+    private void bindControls() {
         this.sizeBox.getItems().setAll(3, 5, 7);
         this.sizeBox.setConverter(new ValueConverter<>(size -> Messages.format("step.sizeValue", size)));
         this.sizeBox.valueProperty().bindBidirectional(this.viewModel.sizeProperty());
@@ -116,16 +126,17 @@ final class StepController {
 
     /// Moves between the fields with the arrow keys; left and right only from the end of the text.
     private void moveFocus(final KeyEvent event, final NumberField field, final int index, final int columns) {
-        final var free = !event.isShiftDown() && !event.isShortcutDown() && !event.isAltDown()
-                && field.getSelection().getLength() == 0;
+        final var withModifier = event.isShiftDown() || event.isShortcutDown() || event.isAltDown();
+        final var canLeaveText = !withModifier && field.getSelection().getLength() == 0;
+        final var leavesAtStart = canLeaveText && field.getCaretPosition() == 0;
+        final var leavesAtEnd = canLeaveText && field.getCaretPosition() == field.getLength();
         final var column = index % columns;
         final var target = switch (event.getCode()) {
             case UP -> index - columns;
             case DOWN -> index + columns;
-            case LEFT -> free && field.getCaretPosition() == 0 && column > 0 ? index - 1 : -1;
-            case RIGHT -> free && field.getCaretPosition() == field.getLength() && column < columns - 1
-                    ? index + 1 : -1;
-            default -> -1;
+            case LEFT -> leavesAtStart && column > 0 ? index - 1 : SAME_FIELD;
+            case RIGHT -> leavesAtEnd && column < columns - 1 ? index + 1 : SAME_FIELD;
+            default -> SAME_FIELD;
         };
         final var fields = this.matrixGrid.getChildren().stream().filter(NumberField.class::isInstance).toList();
         if (target >= 0 && target < fields.size()) {

@@ -38,6 +38,23 @@ public record ColorTransform(Matrix matrix, double redOffset, double greenOffset
         this(matrix, redOffset, greenOffset, blueOffset, 1, true);
     }
 
+    /// {@return a copy of this step with another matrix}
+    ///
+    /// @param newMatrix 3 rows for the new R, G, B; 3 columns for the old R, G, B
+    public ColorTransform withMatrix(final Matrix newMatrix) {
+        return new ColorTransform(newMatrix, this.redOffset, this.greenOffset, this.blueOffset,
+                this.strength, this.enabled);
+    }
+
+    /// {@return a copy of this step with other offsets}
+    ///
+    /// @param red   the number added to R, on the scale 0 to 255
+    /// @param green the number added to G, on the scale 0 to 255
+    /// @param blue  the number added to B, on the scale 0 to 255
+    public ColorTransform withOffsets(final double red, final double green, final double blue) {
+        return new ColorTransform(this.matrix, red, green, blue, this.strength, this.enabled);
+    }
+
     @Override
     public ColorTransform withStrength(final double newStrength) {
         return new ColorTransform(this.matrix, this.redOffset, this.greenOffset, this.blueOffset,

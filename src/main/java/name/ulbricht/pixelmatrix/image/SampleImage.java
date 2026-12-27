@@ -80,13 +80,16 @@ public enum SampleImage {
             final var colors = new Color[] {new Color(0xD7263D), new Color(0xF46036), new Color(0xFFD23F),
                 new Color(0x1B998B), new Color(0x2E86AB), new Color(0x5F4BB6)};
             for (var i = 0; i < colors.length; i++) {
+                final var left = 40 + i * 196;
+                final var center = left + 70;
+                final var right = left + 140;
                 graphics.setColor(colors[i]);
-                graphics.fill(circle(110 + i * 196, 120, 80));
-                graphics.fillRect(40 + i * 196, 440, 140, 140);
+                graphics.fill(circle(center, 120, 80));
+                graphics.fillRect(left, 440, 140, 140);
                 graphics.setColor(Color.BLACK);
                 graphics.setStroke(new BasicStroke(i + 1));
-                graphics.draw(circle(110 + i * 196, 300, 70));
-                graphics.drawLine(40 + i * 196, 370, 180 + i * 196, 230);
+                graphics.draw(circle(center, 300, 70));
+                graphics.drawLine(left, 370, right, 230);
             }
             for (var i = 0; i < 60; i++) {
                 graphics.setColor(new Color(0, 0, 0, 255 - 4 * i));
