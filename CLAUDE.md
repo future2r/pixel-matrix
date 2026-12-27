@@ -72,7 +72,7 @@ Laboratory for image matrices (convolution, gradient, color) with Java 27 and Ja
 ### User interface
 
 - Texts are in `i18n/messages.properties` (English) and `messages_de.properties`; `MessagesTest` compares them.
-- Number input follows the current locale, so the runtime image contains `jdk.localedata` for all locales.
+- Number input follows the current locale, so the runtime image contains `jdk.localedata` for English and German.
 - Colors for the dark scheme are in the media query at the end of `MainView.css`. The gray around the image is the same
   in both schemes.
 - Look at it without opening a window: `mvnw test -Dtest=MainViewTest -Dshots=<directory>`.
